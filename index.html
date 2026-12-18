@@ -140,9 +140,16 @@ function todayScreen() {
   const short = s.spendable < 0;
   const paidToday = s.salaryLanded && isToday(s.salaryLanded.time);
   const todo = s.items.filter((i) => i.section === 'instant' && !i.paid).length + s.potChecks.filter((p) => p.shortBy > 0).length;
-  let status = paidToday && !todo ? ['var(--green)', 'Paid · checklist done'] :
+  // Pace: where the spending money should be today if spread evenly to payday.
+  const startMoney = Math.max(0, s.spendable) + (s.cycleSpent || 0);
+  const cycleDays = Math.max(1, (new Date(s.nextPayday) - new Date(s.lastPayday)) / 864e5);
+  const daysGone = Math.min(cycleDays, Math.max(0, (Date.now() - new Date(s.lastPayday)) / 864e5));
+  const shouldHave = startMoney * (1 - daysGone / cycleDays);
+  const behind = Math.round(shouldHave - s.spendable);
+  let status = short ? ['var(--red)', 'Short ' + money(-s.spendable) + ' this pay cycle'] :
     todo && s.salaryLanded ? ['var(--amber)', todo + ' payday action' + (todo === 1 ? '' : 's') + ' to do'] :
-    short ? ['var(--red)', 'Short this pay cycle'] : ['var(--green)', 'On track'];
+    paidToday && !todo ? ['var(--green)', 'Paid · checklist done'] :
+    behind >= 5 ? ['var(--amber)', '£' + behind + ' behind plan'] : ['var(--green)', 'On track'];
   // Spending pots only; savings pots live on Goals. Green dot: enough in the pot
   // for everything still due before payday. Red: not enough.
   const spendingPots = ['direct debits', 'subscriptions', 'groceries'];
@@ -154,14 +161,14 @@ function todayScreen() {
     return '<button class="row" onclick="openPot(\'' + esc(p.name).replace(/'/g, "\\'") + '\')" style="width:100%;border:none;background:none;padding:4px 0;font-size:15px;color:var(--ink);text-align:left"><span style="display:flex;align-items:center;gap:9px">' + dot + esc(p.name) + '</span><span class="muted" style="font-size:14px">' + note + money(p.balance) + ' ›</span></button>';
   }).join('');
   return topBar('LIVE', true) +
-    '<section class="card">' +
+    '<section class="card" onclick="go(\'spend\')" style="cursor:pointer">' +
       '<div class="row" style="justify-content:flex-start;gap:8px"><span style="width:10px;height:10px;border-radius:5px;background:' + status[0] + '"></span><span style="font-size:14px;font-weight:600;color:' + status[0] + '">' + status[1] + '</span></div>' +
       '<div class="row"><div class="big' + (short ? ' neg' : '') + '">' + money(s.spendable) + '</div>' + pic('cardCurrent', 40, 25) + '</div>' +
       '<div class="muted" style="font-size:14px">' + (short ? 'short until payday' : 'left to spend') + ' · ' + s.daysLeft + ' days to payday (' + day(s.nextPayday) + ')</div>' +
       '<div style="height:10px;border-radius:5px;background:#E8EBF2;overflow:hidden"><div style="height:100%;border-radius:5px;background:var(--coral);width:' + Math.max(0, Math.min(100, Math.round(100 * Math.max(0, s.spendable) / Math.max(1, Math.max(0, s.spendable) + (s.cycleSpent || 0))))) + '%"></div></div>' +
       '<div class="panel blue row" style="padding:12px 14px"><span>To stay on track<br>until ' + day(s.nextPayday) + '</span><b style="font-size:18px">' + money(s.perDay) + '/day</b></div>' +
       (s.unpaidInstant > 0 || s.potShort > 0 ? '<div class="small muted">Held back for payments still to make: ' + money(s.unpaidInstant + s.potShort) + '</div>' : '') +
-      '<div class="small muted">Balance as of ' + time(s.updated) + ' · live from Monzo</div>' +
+      '<div class="row small muted"><span>Balance as of ' + time(s.updated) + ' · live from Monzo</span><span style="color:var(--blue);font-weight:600">Spending ›</span></div>' +
     '</section>' +
     '<section class="card"><div class="cap">Pots</div>' + potRows + '</section>' +
     (s.flex != null ? '<section class="card"><div class="cap">Monzo Flex</div><div class="row"><div style="font-size:24px;font-weight:700" class="' + (s.flex < 0 ? 'neg' : '') + '">' + money(s.flex) + '</div>' + pic('cardFlex', 40, 25) + '</div><div style="height:6px;border-radius:3px;background:#E8EBF2"></div><div class="small muted">' + (s.flex < 0 ? 'Clear it by ' + day(s.nextPayday) : 'Nothing owed') + '</div></section>' : '') +
@@ -193,7 +200,7 @@ function planScreen() {
     '</section>' +
     '<section class="card"><div class="cap">Pay</div><div class="list">' + payRows + '</div>' +
       '<div class="cap" style="margin-top:6px">Move to pots</div><div class="list">' + potRows + '</div>' +
-      '<div class="row" style="border-top:1px solid var(--line);padding-top:10px;font-size:14px;font-weight:600"><a href="#" onclick="go(\'chat\');return false" style="color:var(--blue);text-decoration:none">+ Ask to add a payment</a></div></section>' +
+      '<div class="row" style="border-top:1px solid var(--line);padding-top:10px;font-size:14px;font-weight:600"><a href="#" onclick="go(\'chat\');return false" style="color:var(--blue);text-decoration:none">+ Ask to add a payment</a><a href="#" onclick="go(\'upcoming\');return false" style="color:var(--blue);text-decoration:none">All upcoming ›</a></div></section>' +
     '<section class="card"><div class="cap">Coming up from pots</div><div class="list">' + (upRows || '<div class="muted small">Nothing left this cycle.</div>') + '</div></section>' +
     '<section class="panel blue row"><span>Left to spend, to ' + day(s.nextPayday) + '<br><b style="font-size:22px">' + money(s.spendable) + '</b></span><span style="text-align:right">For ' + s.daysLeft + ' days<br><b style="font-size:18px">' + money(s.perDay) + '/day</b></span></section>' +
     errorLine();
@@ -313,7 +320,18 @@ function alertsScreen() {
   const list = alerts.length ? alerts.map((a) =>
     '<section class="card" style="' + (a.urgent ? 'border:1.5px solid var(--red)' : '') + '"><div class="row small"><b style="color:' + (a.urgent ? 'var(--red)' : a.kind === 'payday' ? 'var(--green)' : 'var(--amber)') + ';letter-spacing:0.4px">' + esc(a.title.toUpperCase()) + '</b><span class="muted">' + day(a.time) + ' · ' + time(a.time) + '</span></div><div style="font-size:15px;line-height:1.45">' + esc(a.text) + '</div></section>').join('')
     : '<section class="card"><div class="muted">Nothing to flag. Afloat checks every 30 minutes and tells you if anything\'s off.</div></section>';
-  return topBar('ALERTS') + list + errorLine();
+  let coming = '';
+  if (state) {
+    const week = Date.now() + 7 * 864e5, today0 = new Date(new Date().toDateString());
+    const soon = state.items.filter((i) => !i.paid && i.due && new Date(i.due) >= today0 && new Date(i.due) <= week)
+      .sort((a, b) => a.due < b.due ? -1 : 1);
+    const wd = (iso) => new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'Europe/London' });
+    const short = state.potChecks.filter((p) => p.shortBy > 0);
+    coming = '<section class="card"><div class="row small"><b style="color:var(--muted);letter-spacing:0.4px">COMING UP</b><span class="muted">Next 7 days</span></div>' +
+      '<div style="font-size:15px;line-height:1.45">' + (soon.length ? soon.map((i) => esc(i.name) + ' ' + money(i.amount) + ' (' + wd(i.due) + ')').join(', ') + '.' : 'Nothing due in the next 7 days.') + '</div>' +
+      (soon.length ? '<div class="small" style="font-weight:600;color:' + (short.length ? 'var(--red)' : 'var(--green)') + '">' + (short.length ? short.map((p) => p.name + ' pot is ' + money(p.shortBy) + ' short').join(', ') : 'All covered') + '</div>' : '') + '</section>';
+  }
+  return topBar('ALERTS') + list + coming + errorLine();
 }
 
 function chatScreen() {
@@ -378,7 +396,7 @@ async function settle(id, yes) {
   busy = false; render();
 }
 
-let potName = null;
+let potName = null; const openDays = {};
 function openPot(name) { potName = name; tab = 'pot'; render(); document.getElementById('screen').scrollTop = 0; }
 function potScreen() {
   const s = state;
@@ -392,14 +410,62 @@ function potScreen() {
   else if (chk.shortBy > 0) box = '<div class="panel red" style="font-weight:600">Short by ' + money(chk.shortBy) + '. Move ' + money(chk.shortBy) + ' in to cover everything below.</div>';
   else box = '<div class="panel green" style="font-weight:600">✓ Covers everything below' + (chk.spare > 0 ? ', with ' + money(chk.spare) + ' spare.' : ', exactly.') + '</div>';
   const row = (i, done) => '<div class="row" style="font-size:14px' + (done ? ';color:var(--muted)' : '') + '"><span><b style="font-weight:600">' + (done ? '✓ ' : '') + (i.due ? day(i.due) : '') + '</b><br><span class="small muted">' + esc(i.name) + '</span></span><span>' + money(done ? i.paidAmount : i.amount) + '</span></div>';
+  const groups = [];
+  due.forEach((i) => { const g = groups.find((x) => x.key === i.due.slice(0, 10)); if (g) g.items.push(i); else groups.push({ key: i.due.slice(0, 10), due: i.due, items: [i] }); });
+  const grouped = groups.map((g) => {
+    if (g.items.length === 1) return row(g.items[0], false);
+    const open = openDays[g.key];
+    const total = g.items.reduce((a, i) => a + i.amount, 0);
+    return '<div><button onclick="openDays[\'' + g.key + '\']=!openDays[\'' + g.key + '\'];render()" class="row" style="width:100%;border:none;background:none;padding:0;font-size:14px;color:var(--ink);text-align:left"><span><b style="font-weight:600">' + day(g.due) + '</b><br><span class="small muted">' + g.items.length + ' payments · tap to ' + (open ? 'hide' : 'see each') + '</span></span><span style="font-weight:600">' + money(total) + ' <span class="small muted">' + (open ? '▾' : '▸') + '</span></span></button>' +
+      (open ? '<div style="margin:6px 0 2px 2px;padding-left:12px;border-left:2px solid #E8EBF2;display:flex;flex-direction:column;gap:4px">' + g.items.map((i) => '<div class="row small"><span class="muted">' + esc(i.name) + '</span><span>' + money(i.amount) + '</span></div>').join('') + '</div>' : '') + '</div>';
+  }).join('');
   return topBar('POT') +
     '<button class="chip" style="align-self:flex-start;border:none;background:none;padding:0;font-size:15px" onclick="go(\'today\')">‹ Back to today</button>' +
     '<section class="card"><div class="muted small">' + esc(pot.name) + ' pot</div>' +
       '<div class="row"><span style="font-size:36px;font-weight:700">' + money(pot.balance) + '</span>' +
       (chk ? '<span class="muted" style="font-size:13px;text-align:right">' + money(chk.stillToPay) + '<br>to come out</span>' : '') + '</div>' + box + '</section>' +
-    (chk ? '<section class="card"><div class="cap">Coming out before ' + day(s.nextPayday) + '</div><div class="list">' + (due.map((i) => row(i, false)).join('') || '<div class="small muted">Nothing left to come out.</div>') + '</div>' +
+    (chk ? '<section class="card"><div class="cap">Coming out before ' + day(s.nextPayday) + '</div><div class="list">' + (grouped || '<div class="small muted">Nothing left to come out.</div>') + '</div>' +
       (due.length ? '<div class="row" style="border-top:1.5px solid var(--border);padding-top:8px;font-weight:700;font-size:14px"><span>Total</span><span>' + money(chk.stillToPay) + '</span></div>' : '') + '</section>' : '') +
     (paid.length ? '<section class="card"><div class="cap">Paid</div><div class="list">' + paid.map((i) => row(i, true)).join('') + '</div></section>' : '');
+}
+
+function spendScreen() {
+  const s = state;
+  const list = (s.cycleSpends || []).slice().sort((a, b) => a.time < b.time ? 1 : -1);
+  const todo = list.filter((t) => !t.category), done = list.filter((t) => t.category);
+  const total = list.reduce((a, t) => a + t.amount, 0);
+  const opts = (t) => '<select onchange="setCat(\'' + t.id + '\', this.value)" style="height:34px;border-radius:9px;border:1.5px solid var(--border);background:#fff;font-size:13px;padding:0 6px;color:var(--blue);font-weight:600;max-width:170px"><option value="">' + (t.category ? esc(t.category) : 'Pick a category') + '</option>' + CATEGORIES.map((c) => '<option' + (c === t.category ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>';
+  const line = (t) => '<div class="row" style="gap:10px"><span style="min-width:0;flex:1"><b style="font-weight:600;font-size:14px">' + esc(t.name) + '</b><br><span class="small muted">' + day(t.time) + ' · ' + time(t.time) + '</span></span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><b style="font-size:14px">' + money(t.amount) + '</b>' + opts(t) + '</span></div>';
+  const byCat = {};
+  done.forEach((t) => { byCat[t.category] = (byCat[t.category] || 0) + t.amount; });
+  const cats = Object.keys(byCat).sort((a, b) => byCat[b] - byCat[a]);
+  const top = cats.length ? byCat[cats[0]] : 1;
+  return topBar('SPENDING') +
+    '<button class="chip" style="align-self:flex-start;border:none;background:none;padding:0;font-size:15px" onclick="go(\'today\')">‹ Back to today</button>' +
+    '<section class="card"><div class="muted small">Unplanned spending since payday</div><div style="font-size:36px;font-weight:700">' + money(total) + '</div><div class="small muted">Day-to-day spending only. Bills, pot moves and planned payments aren\'t included.</div></section>' +
+    (todo.length ? '<section class="card"><div class="cap" style="color:var(--amber)">Needs a category · ' + todo.length + '</div><div class="list">' + todo.map(line).join('') + '</div></section>' : '') +
+    (cats.length ? '<section class="card"><div class="cap">By category</div>' + cats.map((c) => '<div style="display:flex;flex-direction:column;gap:4px"><div class="row" style="font-size:14px"><span>' + esc(c) + '</span><b>' + money(byCat[c]) + '</b></div><div style="height:6px;border-radius:3px;background:#E8EBF2"><div style="height:100%;border-radius:3px;background:var(--blue);width:' + Math.round(byCat[c] / top * 100) + '%"></div></div></div>').join('') + '</section>' : '') +
+    (done.length ? '<section class="card"><div class="cap">Sorted</div><div class="list">' + done.map(line).join('') + '</div></section>' : '') +
+    (!list.length ? '<section class="card"><div class="muted">Nothing spent since payday.</div></section>' : '');
+}
+async function setCat(id, cat) {
+  if (!cat) return;
+  const t = (state.cycleSpends || []).find((x) => x.id === id);
+  if (t) { t.category = cat; render(); }
+  try { await apiPost({ action: 'category', id: id, category: cat, name: t ? t.name : '', amount: t ? t.amount : '', time: t ? t.time : '' }); }
+  catch (e) { lastError = e.message; render(); }
+}
+
+function upcomingScreen() {
+  const s = state;
+  const cards = (s.upcoming || []).map((u, i) => '<section class="card"' + (i === 0 ? ' style="border:1.5px solid #B8C7F0"' : '') + '><div class="row"><b style="font-size:15px">' + day(u.date) + ' · 4pm</b><span class="small muted">' + (u.days ? u.days + ' days to the next one' : '') + '</span></div>' +
+    '<div class="row" style="font-size:14px"><span style="font-weight:600">Pay (usual)</span><b>' + money(u.pay || 0) + '</b></div>' +
+    '<div class="row" style="font-size:14px"><span class="muted">Bills, pots and planned payments</span><span>−' + money(u.bills) + '</span></div>' +
+    (u.notes.length ? '<div class="small muted">' + esc(u.notes.join(' · ')) + '</div>' : '') +
+    '<div class="panel blue row"><span>Spare' + (u.days ? ' · ' + money(u.spare / u.days) + '/day' : '') + '</span><b>' + money(u.spare) + '</b></div></section>').join('');
+  return topBar('UPCOMING PAYDAYS') +
+    '<button class="chip" style="align-self:flex-start;border:none;background:none;padding:0;font-size:15px" onclick="go(\'plan\')">‹ Back to plan</button>' + cards +
+    '<p class="small muted">Worked out from your sheet, assuming your usual pay. Your 19 Jan pay is pro-rata, so it\'ll be less than shown, and the 28 Jan one may be lighter too.</p>';
 }
 
 function settingsScreen() {
@@ -425,7 +491,7 @@ const TABS = [
   ['chat', 'Chat', '<path d="M5 5h14v10H10l-5 4z"/>']
 ];
 function render() {
-  const screens = { today: todayScreen, plan: planScreen, goals: goalsScreen, alerts: alertsScreen, chat: chatScreen, settings: settingsScreen, pot: () => state ? potScreen() : loadingCard() };
+  const screens = { today: todayScreen, plan: planScreen, goals: goalsScreen, alerts: alertsScreen, chat: chatScreen, settings: settingsScreen, pot: () => state ? potScreen() : loadingCard(), spend: () => state ? spendScreen() : loadingCard(), upcoming: () => state ? upcomingScreen() : loadingCard() };
   const main = document.getElementById('screen');
   main.innerHTML = screens[tab]();
   if (tab === 'chat') main.scrollTop = main.scrollHeight;
@@ -435,9 +501,9 @@ function render() {
 function go(t) { tab = t; render(); if (t === 'chat') loadChat(); if (t === 'alerts') loadAlerts(); if (t === 'today' && !state) refresh(); }
 function setGoals(v) { goalsView = v; render(); }
 
-async function refresh() {
+async function refresh(fresh) {
   lastError = '';
-  try { state = await apiGet('state'); store.set('cache', JSON.stringify(state)); }
+  try { state = await apiGet('state' + (fresh ? '&fresh=1' : '')); store.set('cache', JSON.stringify(state)); }
   catch (e) { lastError = e.message.indexOf('fetch') !== -1 ? 'Can\'t reach Afloat. Check your signal.' : e.message; }
   render();
 }
@@ -521,7 +587,7 @@ function connectMonzo() {
   main.addEventListener('touchend', async () => {
     if (startY !== null && pulled > 70 && store.get('api')) {
       tip.textContent = 'Refreshing…';
-      await refresh();
+      await refresh(true);
       if (tab === 'chat') await loadChat();
       if (tab === 'alerts') await loadAlerts();
     }
