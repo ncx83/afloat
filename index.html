@@ -92,10 +92,16 @@ const store = {
 };
 const CATEGORIES = ['Kids', 'Eating Out / Takeaways', 'Work Lunch/Coffee', 'Transport', 'Evening Treats',
   'Clothes & Shopping', 'Household', 'Days Out', 'Nights Out', 'Birthdays / Xmas', 'Ad hoc'];
-// Which debts count towards "Personal" by default. Change in the Debts view.
-const DEFAULT_DEBTS = ['monzo loan', 'admiral'];
 
-let state = null, chat = [], alerts = [], tab = 'today', goalsView = 'savings', busy = false, lastError = '';
+let state = null, chat = [], alerts = [], tab = 'today', goalsView = 'savings', debtView = 'chart', busy = false, lastError = '', refreshing = false;
+let photos = {};
+try { photos = JSON.parse(store.get('photos') || '{}'); } catch (e) { photos = {}; }
+// Pictures come from your private script, never from the public web page.
+const pic = (k, w, h, round) => photos[k] ? '<img src="' + photos[k] + '" alt="" style="width:' + w + 'px;height:' + h + 'px;flex-shrink:0;object-fit:cover;border-radius:' + (round ? h / 2 : 3) + 'px;' + (round ? '' : 'box-shadow:0 2px 6px rgba(26,31,43,0.18)') + '">' : (round ? '<span class="photo"></span>' : '');
+async function loadPhotos() {
+  if (photos.cardCurrent) return;
+  try { photos = (await apiGet('photos')).photos || {}; store.set('photos', JSON.stringify(photos)); render(); } catch (e) {}
+}
 
 // ---------- talking to Afloat's Google script ----------
 async function apiGet(action) {
@@ -150,14 +156,15 @@ function todayScreen() {
   return topBar('LIVE', true) +
     '<section class="card">' +
       '<div class="row" style="justify-content:flex-start;gap:8px"><span style="width:10px;height:10px;border-radius:5px;background:' + status[0] + '"></span><span style="font-size:14px;font-weight:600;color:' + status[0] + '">' + status[1] + '</span></div>' +
-      '<div class="big' + (short ? ' neg' : '') + '">' + money(s.spendable) + '</div>' +
+      '<div class="row"><div class="big' + (short ? ' neg' : '') + '">' + money(s.spendable) + '</div>' + pic('cardCurrent', 40, 25) + '</div>' +
       '<div class="muted" style="font-size:14px">' + (short ? 'short until payday' : 'left to spend') + ' · ' + s.daysLeft + ' days to payday (' + day(s.nextPayday) + ')</div>' +
+      '<div style="height:10px;border-radius:5px;background:#E8EBF2;overflow:hidden"><div style="height:100%;border-radius:5px;background:var(--coral);width:' + Math.max(0, Math.min(100, Math.round(100 * Math.max(0, s.spendable) / Math.max(1, Math.max(0, s.spendable) + (s.cycleSpent || 0))))) + '%"></div></div>' +
       '<div class="panel blue row" style="padding:12px 14px"><span>To stay on track<br>until ' + day(s.nextPayday) + '</span><b style="font-size:18px">' + money(s.perDay) + '/day</b></div>' +
       (s.unpaidInstant > 0 || s.potShort > 0 ? '<div class="small muted">Held back for payments still to make: ' + money(s.unpaidInstant + s.potShort) + '</div>' : '') +
       '<div class="small muted">Balance as of ' + time(s.updated) + ' · live from Monzo</div>' +
     '</section>' +
     '<section class="card"><div class="cap">Pots</div>' + potRows + '</section>' +
-    (s.flex != null ? '<section class="card"><div class="cap">Monzo Flex</div><div style="font-size:24px;font-weight:700" class="' + (s.flex < 0 ? 'neg' : '') + '">' + money(s.flex) + '</div></section>' : '') +
+    (s.flex != null ? '<section class="card"><div class="cap">Monzo Flex</div><div class="row"><div style="font-size:24px;font-weight:700" class="' + (s.flex < 0 ? 'neg' : '') + '">' + money(s.flex) + '</div>' + pic('cardFlex', 40, 25) + '</div><div style="height:6px;border-radius:3px;background:#E8EBF2"></div><div class="small muted">' + (s.flex < 0 ? 'Clear it by ' + day(s.nextPayday) : 'Nothing owed') + '</div></section>' : '') +
     '<form class="composer" onsubmit="askFromToday(event)" style="margin-top:4px"><input id="todayAsk" placeholder="Can I afford a £40 gig this weekend?" enterkeyhint="send"><button class="send" aria-label="Send">→</button></form>' +
     errorLine();
 }
@@ -185,49 +192,121 @@ function planScreen() {
       '<div style="font-size:14px;opacity:0.85">' + done + ' of ' + total + ' actions complete</div>' +
     '</section>' +
     '<section class="card"><div class="cap">Pay</div><div class="list">' + payRows + '</div>' +
-      '<div class="cap" style="margin-top:6px">Move to pots</div><div class="list">' + potRows + '</div></section>' +
-    '<section class="card"><div class="cap">Still to come out of pots</div><div class="list">' + (upRows || '<div class="muted small">Nothing left this cycle.</div>') + '</div></section>' +
+      '<div class="cap" style="margin-top:6px">Move to pots</div><div class="list">' + potRows + '</div>' +
+      '<div class="row" style="border-top:1px solid var(--line);padding-top:10px;font-size:14px;font-weight:600"><a href="#" onclick="go(\'chat\');return false" style="color:var(--blue);text-decoration:none">+ Ask to add a payment</a></div></section>' +
+    '<section class="card"><div class="cap">Coming up from pots</div><div class="list">' + (upRows || '<div class="muted small">Nothing left this cycle.</div>') + '</div></section>' +
     '<section class="panel blue row"><span>Left to spend, to ' + day(s.nextPayday) + '<br><b style="font-size:22px">' + money(s.spendable) + '</b></span><span style="text-align:right">For ' + s.daysLeft + ' days<br><b style="font-size:18px">' + money(s.perDay) + '/day</b></span></section>' +
-    '<p class="small muted" style="text-align:center">To add or change a payment, <a href="#" onclick="go(\'chat\');return false" style="color:var(--blue);font-weight:600">ask in Chat</a>.</p>' + errorLine();
+    errorLine();
 }
 
 function goalsScreen() {
   if (!state) return topBar('GOALS') + loadingCard();
   const s = state;
-  const sw = '<div class="switch"><button class="' + (goalsView === 'savings' ? 'on' : '') + '" onclick="setGoals(\'savings\')">Savings</button><button class="' + (goalsView === 'debts' ? 'on' : '') + '" onclick="setGoals(\'debts\')">Debts</button></div>';
-  if (goalsView === 'savings') {
-    const bills = ['direct debits', 'subscriptions', 'groceries'];
-    const saves = s.pots.filter((p) => bills.indexOf(p.name.toLowerCase()) === -1);
-    const evie = Number(store.get('evie') || 0);
-    const evieSure = store.get('evieSure') === 'yes';
-    return topBar('GOALS') + sw +
-      '<section class="card"><div class="cap">Pots</div><div class="list">' + saves.map((p) =>
-        '<div class="row"><span class="item"><span class="photo"></span><b style="font-weight:600">' + esc(p.name) + '</b></span><b style="font-size:20px">' + money(p.balance) + '</b></div>').join('') + '</div></section>' +
-      '<section class="card"><div class="row"><span class="item"><span class="photo"></span><b style="font-weight:600">Evie\'s Kids Saver</b></span><b style="font-size:20px">' + (evieSure ? '' : '~') + money(evie) + '</b></div>' +
-      '<div class="small muted">Halifax savings account. Afloat can\'t see it, so check it now and then and adjust.</div>' +
-      '<div class="row"><span class="small" style="color:' + (evieSure ? 'var(--green)' : 'var(--amber)') + ';font-weight:600">' + (evieSure ? 'Checked · up to date' : 'Estimate') + '</span><button class="btn ghost" style="height:36px" onclick="adjustEvie()">Adjust balance</button></div></section>';
+  const seg = (v, label) => '<button class="' + (goalsView === v ? 'on' : '') + '" onclick="setGoals(\'' + v + '\')">' + label + '</button>';
+  const sw = '<div class="switch">' + seg('savings', 'Savings') + seg('wish', 'Wishlist') + seg('debts', 'Debts') + '</div>';
+  if (goalsView === 'wish') {
+    return topBar('GOALS') + sw + '<section class="card"><div class="cap">Wishlist</div><div class="muted" style="font-size:14px;line-height:1.45">Coming next: paste a link and Afloat fills in the name, price and picture, checks the price each week and tells you when you can afford it.</div></section>';
   }
-  const off = JSON.parse(store.get('debtsOff') || 'null');
-  const debts = [];
-  if (s.flex != null && s.flex < 0) debts.push({ name: 'Monzo Flex', left: -s.flex, monthly: null, end: 'Live from Monzo' });
-  const seen = {};
-  s.items.forEach((i) => {
-    if (i.remaining && i.remaining > 0 && !seen[i.name]) {
-      seen[i.name] = 1;
-      debts.push({ name: i.name, left: i.remaining, monthly: i.amount, end: i.lastPayment ? 'Ends ' + i.lastPayment : '' });
-    }
-  });
-  const included = (d) => off ? off.indexOf(d.name) === -1 : (d.name === 'Monzo Flex' || DEFAULT_DEBTS.some((w) => d.name.toLowerCase().indexOf(w) !== -1));
-  const inc = debts.filter(included), exc = debts.filter((d) => !included(d));
-  const total = inc.reduce((a, d) => a + d.left, 0);
-  const row = (d, on) => '<div class="row"><span style="display:flex;flex-direction:column"><b style="font-weight:600;font-size:14px">' + esc(d.name) + '</b><span class="small muted">' +
-    (d.monthly ? money(d.monthly) + '/mo · ' : '') + esc(d.end) + '</span></span><span style="display:flex;align-items:center;gap:10px"><b style="color:' + (on ? 'var(--red)' : 'var(--muted)') + '">' + money(d.left) + '</b>' +
-    '<button class="chip' + (on ? ' set' : '') + '" onclick="toggleDebt(\'' + esc(d.name).replace(/'/g, "\\'") + '\')">' + (on ? 'In' : 'Out') + '</button></span></div>';
+  if (goalsView === 'debts') return topBar('GOALS') + sw + debtsView();
+  const potLike = (w) => s.pots.find((p) => p.name.toLowerCase().indexOf(w) !== -1);
+  const holiday = potLike('holiday'), sophie = potLike('sophie');
+  const big = (n, approx) => '<b style="font-size:22px;font-weight:700">' + (approx ? '~' : '') + money(n) + '</b>';
+  const head = (photo, name, amount) => '<div class="row"><span style="display:flex;align-items:center;gap:10px">' + pic(photo, 40, 40, true) + '<b style="font-size:15px;font-weight:600">' + esc(name) + '</b></span>' + amount + '</div>';
+  const evie = Number(store.get('evie') || 0), evieSure = store.get('evieSure') === 'yes';
+  const used = ['direct debits', 'subscriptions', 'groceries'];
+  const others = s.pots.filter((p) => used.indexOf(p.name.toLowerCase()) === -1 && p !== holiday && p !== sophie);
   return topBar('GOALS') + sw +
-    '<section class="card"><div class="cap">Personal</div><div style="font-size:36px;font-weight:700;color:var(--red)">' + money(total) + '</div>' +
-    '<div class="list">' + inc.map((d) => row(d, true)).join('') + '</div></section>' +
-    (exc.length ? '<section class="card"><div class="cap">Excluded</div><div class="list">' + exc.map((d) => row(d, false)).join('') + '</div></section>' : '') +
-    '<p class="small muted">Balances come from your sheet, except Flex which is live. Tap In or Out to choose what counts as yours.</p>';
+    '<section class="card"><div class="muted" style="font-size:13px;font-weight:600">Personal</div>' +
+      head('holiday', 'Holiday Savings', big(holiday ? holiday.balance : 0)) +
+      '<div class="panel green" style="font-size:13px">Starts on 1 Feb: £150 a month, about £1,650 by Dec 2027.</div></section>' +
+    '<section class="card"><div class="muted" style="font-size:13px;font-weight:600">Family</div>' +
+      head('evie', 'Evie\'s Kids Saver', big(evie, !evieSure)) +
+      '<div class="small muted" style="line-height:1.4">Halifax savings account. You pay in £50 on the 1st. After each one goes in, the balance shows with a ~ until you check it and adjust.</div>' +
+      '<div class="row"><span class="small" style="font-weight:600;color:' + (evieSure ? 'var(--green)' : 'var(--amber)') + '">' + (evieSure ? 'Checked · up to date' : 'Estimate · check and adjust') + '</span><button class="btn ghost" style="height:36px" onclick="adjustEvie()">Adjust balance</button></div>' +
+      '<div style="border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px">' +
+        head('sophie', 'Sophie\'s Pocket Money', big(sophie ? sophie.balance : 0)) +
+        '<div class="small muted">Monzo pot · live balance</div>' +
+        '<div class="panel blue row" style="font-size:13px"><span>Sophie can open her own Monzo Kids account on her 6th birthday, 15 Nov.</span>' + pic('cardKids', 40, 25) + '</div>' +
+      '</div></section>' +
+    (others.length ? '<section class="card"><div class="cap">Other pots</div><div class="list">' + others.map((p) => '<div class="row" style="font-size:15px"><span>' + esc(p.name) + '</span><b>' + money(p.balance) + '</b></div>').join('') + '</div></section>' : '');
+}
+
+const DEFAULT_DEBTS = ['monzo loan', 'admiral', 'monzo flex'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function debtList() {
+  const s = state, out = [], seen = {};
+  if (s.flex != null && s.flex < 0) {
+    const np = new Date(s.nextPayday);
+    out.push({ name: 'Monzo Flex', left: -s.flex, monthly: -s.flex, endIdx: np.getFullYear() * 12 + np.getMonth(), sub: 'Live from Monzo · clear by ' + day(s.nextPayday), flex: true });
+  }
+  s.items.forEach((i) => {
+    if (!(i.remaining > 0) || seen[i.name]) return;
+    seen[i.name] = 1;
+    const m = String(i.lastPayment || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    const endIdx = m ? Number(m[3]) * 12 + Number(m[2]) - 1 : null;
+    out.push({ name: i.name, left: i.remaining, monthly: i.amount, endIdx: endIdx,
+      sub: (i.left && i.left !== '-' ? i.left + ' left · ' : '') + (endIdx !== null ? 'ends ' + MONTHS[endIdx % 12] + ' ' + Math.floor(endIdx / 12) : '') });
+  });
+  return out.sort((a, b) => b.left - a.left);
+}
+function debtOn(name) {
+  const saved = JSON.parse(store.get('debtChoices') || '{}');
+  if (name in saved) return saved[name];
+  return DEFAULT_DEBTS.some((w) => name.toLowerCase().indexOf(w) !== -1);
+}
+function toggleDebt(name) {
+  const saved = JSON.parse(store.get('debtChoices') || '{}');
+  saved[name] = !debtOn(name);
+  store.set('debtChoices', JSON.stringify(saved));
+  render();
+}
+function debtsView() {
+  const all = debtList();
+  const inc = all.filter((d) => debtOn(d.name)), exc = all.filter((d) => !debtOn(d.name));
+  const total = inc.reduce((a, d) => a + d.left, 0);
+  const monthly = inc.filter((d) => !d.flex).reduce((a, d) => a + d.monthly, 0);
+  const excTotal = exc.reduce((a, d) => a + d.left, 0);
+  const whole = (n) => '£' + Math.round(n).toLocaleString('en-GB');
+  const k = (n) => n >= 1000 ? '£' + (n / 1000).toFixed(1) + 'k' : '£' + Math.round(n);
+  // Next to clear: the included debt that ends soonest.
+  const ending = inc.filter((d) => d.endIdx !== null).sort((a, b) => a.endIdx - b.endIdx);
+  let next = '';
+  if (ending.length) {
+    const d = ending[0];
+    next = 'Next to clear: <b>' + esc(d.name) + '</b> ' + (d.flex ? 'by ' + day(state.nextPayday) : 'in ' + MONTHS[d.endIdx % 12] + ' ' + Math.floor(d.endIdx / 12)) + '.';
+    const after = ending.filter((x) => !x.flex && x !== d)[0];
+    if (d.flex && after) next += ' Then ' + esc(after.name) + ' in ' + MONTHS[after.endIdx % 12] + ' ' + Math.floor(after.endIdx / 12) + ', freeing up ' + money(after.monthly) + '/mo.';
+    else if (!d.flex) next += ' Frees up ' + money(d.monthly) + '/mo.';
+  }
+  const head = '<section class="card"><div class="muted" style="font-size:13px;font-weight:600">Personal</div>' +
+    '<div class="row" style="align-items:baseline"><span style="font-size:36px;font-weight:700;letter-spacing:-1px;color:var(--red)">' + whole(total) + '</span><span class="muted" style="font-size:14px">' + money(monthly) + '/mo</span></div>' +
+    (next ? '<div class="panel blue" style="font-size:13px">' + next + '</div>' : '') +
+    '<div class="row"><span class="small muted">Excluded: ' + whole(excTotal) + '</span><a href="#" onclick="go(\'chat\');return false" style="font-size:13px;font-weight:600;color:var(--blue);text-decoration:none">+ Ask to add a payment</a></div></section>';
+  const mini = (v, label) => '<button style="height:28px;padding:0 14px;border:none;border-radius:7px;font-weight:600;font-size:12px;background:' + (debtView === v ? '#fff' : 'transparent') + ';color:' + (debtView === v ? 'var(--ink)' : 'var(--muted)') + '" onclick="debtView=\'' + v + '\';render()">' + label + '</button>';
+  let body;
+  if (debtView === 'list') {
+    body = all.map((d) => {
+      const on = debtOn(d.name);
+      return '<div class="row" style="border-top:1px solid var(--line);min-height:44px;padding:6px 0"><span style="flex:1;display:flex;flex-direction:column;gap:1px;min-width:0"><span class="row" style="font-size:14px"><span style="font-weight:500;color:' + (on ? 'var(--ink)' : '#6B7280') + '">' + esc(d.name) + '</span><b style="font-weight:600;color:' + (on ? 'var(--red)' : '#6B7280') + '">' + whole(d.left) + '</b></span><span style="font-size:11px" class="muted">' + (on ? '' : 'Excluded · ') + esc(d.sub) + '</span></span>' +
+        '<button aria-label="Include ' + esc(d.name) + '" aria-pressed="' + on + '" onclick="toggleDebt(\'' + esc(d.name).replace(/'/g, "\\'") + '\')" style="width:44px;height:26px;flex-shrink:0;border-radius:13px;border:none;padding:0;margin-left:10px;position:relative;background:' + (on ? 'var(--blue)' : 'var(--border)') + '"><span style="position:absolute;top:3px;left:' + (on ? '21px' : '3px') + ';width:20px;height:20px;border-radius:10px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,0.2)"></span></button></div>';
+    }).join('');
+  } else {
+    const leftAt = (m) => inc.reduce((a, d) => a + Math.max(0, d.left - d.monthly * m), 0);
+    let last = 0; while (leftAt(last) > 0.5 && last < 120) last++;
+    const bars = []; for (let m = 0; m <= Math.max(last, 3) && bars.length < 12; m += 3) bars.push({ m: m, v: leftAt(m) });
+    const max = Math.max(1, bars[0].v), now = new Date();
+    const lab = (m) => { const t = now.getMonth() + m; return MONTHS[t % 12] + ' ' + String(now.getFullYear() + Math.floor(t / 12)).slice(2); };
+    const endIdx = Math.max.apply(null, inc.map((d) => d.endIdx || 0).concat([0]));
+    body = '<div style="display:flex;flex-direction:column;gap:14px;padding:10px 0 14px"><div class="muted" style="font-size:13px">Personal debt left, every 3 months</div>' +
+      '<div style="display:flex;align-items:flex-end;gap:6px;height:200px;border-bottom:1px solid var(--border)">' + bars.map((b, i) =>
+        '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;height:100%"><span style="font-size:9px;font-weight:600;color:var(--blue-ink);white-space:nowrap">' + (i % 2 === 0 || b.v === 0 ? k(b.v) : '') + '</span><div style="width:100%;height:' + Math.max(2, Math.round(b.v / max * 160)) + 'px;background:' + (b.v === 0 ? 'var(--green)' : 'var(--blue)') + ';border-radius:4px 4px 0 0"></div></div>').join('') + '</div>' +
+      '<div style="display:flex;gap:6px;margin-top:-8px">' + bars.map((b, i) => '<span style="flex:1;font-size:9px;text-align:center;white-space:nowrap" class="muted">' + (i === 0 ? 'Now' : i % 2 === 0 ? lab(b.m) : '') + '</span>').join('') + '</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div class="panel blue"><div style="font-size:12px">In 12 months</div><b style="font-size:18px">' + whole(leftAt(12)) + '</b></div>' +
+      '<div class="panel green"><div style="font-size:12px">Debt-free</div><b style="font-size:18px">' + (endIdx ? MONTHS[endIdx % 12] + ' ' + Math.floor(endIdx / 12) : 'Now') + '</b></div></div>' +
+      '<div class="small muted">Projected from your current payment plans. Excluded debts aren\'t shown.</div></div>';
+  }
+  return head + '<section class="card" style="padding:4px 16px"><div class="row" style="padding:8px 0 4px"><div style="display:flex;background:#F0F1F5;border-radius:9px;padding:2px">' + mini('chart', 'Chart') + mini('list', 'List') + '</div>' +
+    (debtView === 'list' ? '<span class="cap">Include?</span>' : '') + '</div>' + body + '</section>';
 }
 
 function alertsScreen() {
@@ -330,7 +409,7 @@ function settingsScreen() {
       '<label class="small muted">Afloat web address (from Apps Script, ends in /exec)</label><input class="field" id="apiIn" value="' + esc(api) + '" autocapitalize="off" autocorrect="off" spellcheck="false">' +
       '<label class="small muted">Passcode</label><input class="field" id="keyIn" type="password" value="' + esc(store.get('key') || '') + '" autocapitalize="off">' +
       '<button class="btn" onclick="saveSettings()">Save and test</button><div id="setMsg" class="small"></div></section>' +
-    (api ? '<section class="card"><div class="cap">Monzo</div><div class="small muted">Connect or reconnect your Monzo account. You\'ll need to approve it in the Monzo app afterwards.</div><button class="btn ghost" onclick="connectMonzo()">Connect Monzo</button></section>' : '') +
+    (api ? '<section class="card"><div class="cap">Monzo</div><div class="small muted">Only needed if Afloat says Monzo needs reconnecting. Best done in Safari on your laptop.</div><button class="btn ghost" onclick="connectMonzo()">Reconnect Monzo</button></section>' : '') +
     (store.get('api') ? '<button class="btn ghost" onclick="go(\'today\')">‹ Back to today</button>' : '');
 }
 
@@ -353,7 +432,7 @@ function render() {
   document.getElementById('tabs').style.display = tab === 'settings' ? 'none' : 'grid';
   document.getElementById('tabs').innerHTML = TABS.map((t) => '<button class="' + (tab === t[0] ? 'on' : '') + '" onclick="go(\'' + t[0] + '\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + t[2] + '</svg>' + t[1] + '</button>').join('');
 }
-function go(t) { tab = t; render(); if (t === 'chat') loadChat(); if (t === 'alerts') loadAlerts(); }
+function go(t) { tab = t; render(); if (t === 'chat') loadChat(); if (t === 'alerts') loadAlerts(); if (t === 'today' && !state) refresh(); }
 function setGoals(v) { goalsView = v; render(); }
 
 async function refresh() {
@@ -391,21 +470,6 @@ async function pickCat(idx, j, cat) {
   try { await apiPost({ action: 'category', id: it.id, category: cat, name: it.name, amount: it.amount }); }
   catch (e) { lastError = e.message; render(); }
 }
-function toggleDebt(name) {
-  let off = JSON.parse(store.get('debtsOff') || 'null');
-  if (!off) {
-    off = [];
-    // First change: start from the defaults.
-    const s = state; const names = [];
-    if (s.flex != null && s.flex < 0) names.push('Monzo Flex');
-    s.items.forEach((i) => { if (i.remaining > 0 && names.indexOf(i.name) === -1) names.push(i.name); });
-    names.forEach((n) => { if (!(n === 'Monzo Flex' || DEFAULT_DEBTS.some((w) => n.toLowerCase().indexOf(w) !== -1))) off.push(n); });
-  }
-  const at = off.indexOf(name);
-  if (at === -1) off.push(name); else off.splice(at, 1);
-  store.set('debtsOff', JSON.stringify(off));
-  render();
-}
 function adjustEvie() {
   const v = prompt('Evie\'s Kids Saver balance today (£)', store.get('evie') || '');
   if (v === null) return;
@@ -434,12 +498,36 @@ async function saveSettings() {
   if (key.length < 12) { msg.innerHTML = '<span class="error">The passcode needs at least 12 characters.</span>'; return; }
   store.set('api', api); store.set('key', key);
   msg.textContent = 'Testing…';
-  try { await apiGet('ping'); msg.innerHTML = '<span style="color:var(--green);font-weight:600">Connected.</span>'; render(); }
+  try { await apiGet('ping'); tab = 'today'; render(); refresh(); loadPhotos(); }
   catch (e) { msg.innerHTML = '<span class="error">' + esc(e.message) + '</span>'; }
 }
 function connectMonzo() {
   window.location.href = store.get('api') + '?action=connect&key=' + encodeURIComponent(store.get('key'));
 }
+
+// ---------- pull down to refresh ----------
+(function () {
+  const main = document.getElementById('screen');
+  let startY = null, pulled = 0;
+  const tip = document.createElement('div');
+  tip.style.cssText = 'position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 8px);transform:translateX(-50%);background:#fff;color:var(--blue);font-weight:600;font-size:13px;padding:6px 14px;border-radius:16px;box-shadow:0 1px 4px rgba(0,0,0,0.15);opacity:0;transition:opacity .15s;pointer-events:none;z-index:9';
+  document.body.appendChild(tip);
+  main.addEventListener('touchstart', (e) => { startY = main.scrollTop <= 0 ? e.touches[0].clientY : null; pulled = 0; }, { passive: true });
+  main.addEventListener('touchmove', (e) => {
+    if (startY === null) return;
+    pulled = e.touches[0].clientY - startY;
+    if (pulled > 10) { tip.textContent = pulled > 70 ? 'Release to refresh' : 'Pull to refresh'; tip.style.opacity = '1'; }
+  }, { passive: true });
+  main.addEventListener('touchend', async () => {
+    if (startY !== null && pulled > 70 && store.get('api')) {
+      tip.textContent = 'Refreshing…';
+      await refresh();
+      if (tab === 'chat') await loadChat();
+      if (tab === 'alerts') await loadAlerts();
+    }
+    tip.style.opacity = '0'; startY = null; pulled = 0;
+  });
+})();
 
 // ---------- start ----------
 // Evie's saver as last checked on 17 Dec 2026, until you adjust it in the app.
@@ -447,7 +535,7 @@ if (!store.get('evie')) { store.set('evie', '1070.92'); store.set('evieSure', 'y
 evieTick();
 try { state = JSON.parse(store.get('cache') || 'null'); } catch (e) { state = null; }
 if (!store.get('api') || !store.get('key')) { tab = 'settings'; render(); }
-else { render(); refresh(); }
+else { render(); refresh(); loadPhotos(); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && store.get('api')) refresh(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

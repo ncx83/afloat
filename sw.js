@@ -1,6 +1,6 @@
 // Keeps the app's own files on the phone so it opens instantly.
 // Money data always comes fresh from Afloat's script, never from here.
-const CACHE = 'afloat-v2';
+const CACHE = 'afloat-v4';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((keys) =>
