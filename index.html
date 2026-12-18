@@ -163,11 +163,11 @@ function todayScreen() {
   return topBar('LIVE', true) +
     '<section class="card" onclick="go(\'spend\')" style="cursor:pointer">' +
       '<div class="row" style="justify-content:flex-start;gap:8px"><span style="width:10px;height:10px;border-radius:5px;background:' + status[0] + '"></span><span style="font-size:14px;font-weight:600;color:' + status[0] + '">' + status[1] + '</span></div>' +
-      '<div class="row"><div class="big' + (short ? ' neg' : '') + '">' + money(s.spendable) + '</div>' + pic('cardCurrent', 40, 25) + '</div>' +
-      '<div class="muted" style="font-size:14px">' + (short ? 'short until payday' : 'left to spend') + ' · ' + s.daysLeft + ' days to payday (' + day(s.nextPayday) + ')</div>' +
+      '<div class="row"><div class="big' + (s.balance < 0 ? ' neg' : '') + '">' + money(s.balance) + '</div>' + pic('cardCurrent', 40, 25) + '</div>' +
+      '<div class="muted" style="font-size:14px">' + 'in Monzo · ' + s.daysLeft + ' days to payday (' + day(s.nextPayday) + ')</div>' +
       '<div style="height:10px;border-radius:5px;background:#E8EBF2;overflow:hidden"><div style="height:100%;border-radius:5px;background:var(--coral);width:' + Math.max(0, Math.min(100, Math.round(100 * Math.max(0, s.spendable) / Math.max(1, Math.max(0, s.spendable) + (s.cycleSpent || 0))))) + '%"></div></div>' +
       '<div class="panel blue row" style="padding:12px 14px"><span>To stay on track<br>until ' + day(s.nextPayday) + '</span><b style="font-size:18px">' + money(s.perDay) + '/day</b></div>' +
-      (s.unpaidInstant > 0 || s.potShort > 0 ? '<div class="small muted">Held back for payments still to make: ' + money(s.unpaidInstant + s.potShort) + '</div>' : '') +
+      (Math.abs(s.balance - s.spendable) >= 0.01 ? '<div role="button" onclick="event.stopPropagation();askAbout(\'Afloat has identified a mismatch between my Monzo balance and what I should have left after planned payments. Investigate the mismatch: which planned payments or pots are causing it, and what should I do?\')" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;border-radius:10px;padding:9px 12px;background:#FEF3E2;color:#9A5B00;font-size:13px;font-weight:600;text-align:left"><span>⚠ Mismatch identified<br><span style="font-weight:500">After planned payments you should have ' + money(s.spendable) + '. Tap to investigate ›</span></span></div>' : '') +
       '<div class="row small muted"><span>Balance as of ' + time(s.updated) + ' · live from Monzo</span><span style="color:var(--blue);font-weight:600">Spending ›</span></div>' +
     '</section>' +
     '<section class="card"><div class="cap">Pots</div>' + potRows + '</section>' +
@@ -398,6 +398,13 @@ async function settle(id, yes) {
 
 let potName = null; const openDays = {};
 function openPot(name) { potName = name; tab = 'pot'; render(); document.getElementById('screen').scrollTop = 0; }
+async function tickPaid(name, paid, manual) {
+  name = decodeURIComponent(name);
+  if (!paid && !manual) return;   // found in Monzo, so nothing to undo
+  if (!confirm(paid ? 'Mark ' + name + ' as paid this pay cycle?' : 'Untick ' + name + '?')) return;
+  try { await apiPost({ action: 'markpaid', cycle: state.lastPayday, name: name, paid: paid }); await refresh(true); }
+  catch (e) { lastError = e.message; render(); }
+}
 function potScreen() {
   const s = state;
   const pot = s.pots.find((p) => p.name === potName) || { name: potName, balance: 0 };
@@ -409,7 +416,7 @@ function potScreen() {
   if (!chk) box = '<div class="panel green" style="font-weight:600">No fixed payments come out of this pot.</div>';
   else if (chk.shortBy > 0) box = '<div class="panel red" style="font-weight:600">Short by ' + money(chk.shortBy) + '. Move ' + money(chk.shortBy) + ' in to cover everything below.</div>';
   else box = '<div class="panel green" style="font-weight:600">✓ Covers everything below' + (chk.spare > 0 ? ', with ' + money(chk.spare) + ' spare.' : ', exactly.') + '</div>';
-  const row = (i, done) => '<div class="row" style="font-size:14px' + (done ? ';color:var(--muted)' : '') + '"><span><b style="font-weight:600">' + (done ? '✓ ' : '') + (i.due ? day(i.due) : '') + '</b><br><span class="small muted">' + esc(i.name) + '</span></span><span>' + money(done ? i.paidAmount : i.amount) + '</span></div>';
+  const row = (i, done) => '<div class="row" onclick="tickPaid(\'' + encodeURIComponent(i.name).replace(/'/g, '%27') + '\', ' + !done + ', ' + !!i.manual + ')" style="cursor:pointer;font-size:14px' + (done ? ';color:var(--muted)' : '') + '"><span><b style="font-weight:600">' + (done ? '✓ ' : '') + (i.due ? day(i.due) : '') + '</b><br><span class="small muted">' + esc(i.name) + '</span></span><span>' + money(done ? i.paidAmount : i.amount) + '</span></div>';
   const groups = [];
   due.forEach((i) => { const g = groups.find((x) => x.key === i.due.slice(0, 10)); if (g) g.items.push(i); else groups.push({ key: i.due.slice(0, 10), due: i.due, items: [i] }); });
   const grouped = groups.map((g) => {
@@ -426,6 +433,7 @@ function potScreen() {
       (chk ? '<span class="muted" style="font-size:13px;text-align:right">' + money(chk.stillToPay) + '<br>to come out</span>' : '') + '</div>' + box + '</section>' +
     (chk ? '<section class="card"><div class="cap">Coming out before ' + day(s.nextPayday) + '</div><div class="list">' + (grouped || '<div class="small muted">Nothing left to come out.</div>') + '</div>' +
       (due.length ? '<div class="row" style="border-top:1.5px solid var(--border);padding-top:8px;font-weight:700;font-size:14px"><span>Total</span><span>' + money(chk.stillToPay) + '</span></div>' : '') + '</section>' : '') +
+    '<p class="small muted" style="margin:0">Paid something the app hasn\'t spotted? Tap it to tick it off.</p>' +
     (paid.length ? '<section class="card"><div class="cap">Paid</div><div class="list">' + paid.map((i) => row(i, true)).join('') + '</div></section>' : '');
 }
 
@@ -520,6 +528,11 @@ async function sendChat(ev) {
   try { chat = (await apiPost({ action: 'chat', text: text })).messages; lastError = ''; }
   catch (e) { lastError = e.message; }
   busy = false; render();
+}
+function askAbout(text) {
+  tab = 'chat'; render();
+  document.getElementById('chatIn').value = text;
+  sendChat({ preventDefault() {} });
 }
 function askFromToday(ev) {
   ev.preventDefault();
