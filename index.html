@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Afloat">
+<meta name="theme-color" content="#F7F4EC">
+<title>Afloat</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    --bg: #F7F4EC; --card: #FFFFFF; --ink: #1A1F2B; --muted: #5B6170; --line: #F0F1F5;
+    --blue: #1E40AF; --blue-soft: #EEF3FF; --blue-ink: #1E3A8A;
+    --green: #15803D; --green-soft: #EAF7EF; --green-ink: #14532D;
+    --red: #B91C1C; --red-soft: #FDECEC; --amber: #B45309; --amber-soft: #FEF3E2;
+    --coral: #FF4F40; --border: #D6DBE6;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font-family: var(--font); font-variant-numeric: tabular-nums; }
+  body { display: flex; flex-direction: column; }
+  button, input { font: inherit; }
+  main { flex: 1; overflow-y: auto; padding: calc(env(safe-area-inset-top) + 18px) 20px 18px; display: flex; flex-direction: column; gap: 12px; }
+  header.top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; position: relative; }
+  .logo { font-family: Fredoka, var(--font); font-size: 30px; font-weight: 600; color: var(--blue); letter-spacing: -0.5px; background: none; border: none; padding: 0; }
+  .waves { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+  .label { font-size: 10px; font-weight: 700; letter-spacing: 0.8px; color: var(--blue); display: flex; align-items: center; gap: 5px; }
+  .label.live::before { content: ""; width: 6px; height: 6px; border-radius: 3px; background: var(--green); }
+  .label.live { color: var(--green); }
+  .card { background: var(--card); border-radius: 20px; box-shadow: 0 1px 3px rgba(26,31,43,0.08); padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .cap { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.6px; text-transform: uppercase; }
+  .big { font-size: 44px; font-weight: 700; letter-spacing: -1.5px; line-height: 1.1; }
+  .neg { color: var(--red); }
+  .panel { border-radius: 12px; padding: 10px 14px; font-size: 14px; line-height: 1.4; }
+  .panel.blue { background: var(--blue-soft); color: var(--blue-ink); }
+  .panel.green { background: var(--green-soft); color: var(--green-ink); }
+  .panel.red { background: var(--red-soft); color: var(--red); }
+  .panel.amber { background: var(--amber-soft); color: var(--amber); }
+  .list > div { border-top: 1px solid var(--line); padding: 9px 0; }
+  .list > div:first-child { border-top: none; }
+  .tick { width: 22px; height: 22px; border-radius: 11px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; }
+  .tick.done { background: var(--green); color: #fff; }
+  .tick.wait { border: 2px dashed var(--border); }
+  .item { display: flex; gap: 10px; align-items: center; }
+  .item .name { flex: 1; display: flex; flex-direction: column; gap: 1px; font-size: 15px; }
+  .item .name small { font-size: 11px; }
+  .chip { height: 30px; padding: 0 11px; border-radius: 15px; border: 1.5px solid var(--border); background: #fff; color: var(--blue); font-size: 12px; font-weight: 600; }
+  .chip.set { border: none; background: var(--green-soft); color: var(--green-ink); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .switch { display: flex; background: #ECEEF3; border-radius: 12px; padding: 3px; }
+  .switch button { flex: 1; height: 34px; border: none; border-radius: 9px; background: transparent; color: var(--muted); font-weight: 600; font-size: 14px; }
+  .switch button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+  .bubble { max-width: 88%; padding: 11px 14px; border-radius: 18px; font-size: 15px; line-height: 1.45; white-space: pre-wrap; }
+  .bubble.me { align-self: flex-end; background: var(--blue); color: #fff; border-radius: 18px 18px 4px 18px; }
+  .bubble.them { align-self: flex-start; background: #fff; box-shadow: 0 1px 3px rgba(26,31,43,0.08); border-radius: 18px 18px 18px 4px; }
+  .stamp { align-self: center; font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.4px; text-transform: uppercase; }
+  .composer { display: flex; align-items: center; gap: 10px; background: #fff; border: 1.5px solid var(--border); border-radius: 26px; padding: 0 6px 0 16px; height: 52px; }
+  .composer input { flex: 1; border: none; outline: none; background: transparent; font-size: 16px; min-width: 0; color: var(--ink); }
+  .send { width: 40px; height: 40px; border-radius: 20px; border: none; background: var(--blue); color: #fff; font-size: 18px; }
+  nav.tabs { flex-shrink: 0; background: #fff; border-top: 1px solid #E8EBF2; display: grid; grid-template-columns: repeat(5, 1fr); padding-bottom: env(safe-area-inset-bottom); }
+  nav.tabs button { border: none; background: none; padding: 8px 0 10px; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; font-weight: 500; color: var(--muted); }
+  nav.tabs button.on { color: var(--blue); font-weight: 600; }
+  nav.tabs svg { width: 24px; height: 24px; }
+  .btn { height: 44px; border-radius: 12px; border: none; background: var(--blue); color: #fff; font-weight: 600; font-size: 15px; padding: 0 16px; }
+  .btn.ghost { background: #fff; color: var(--blue); border: 1.5px solid var(--border); }
+  .field { height: 46px; border: 1.5px solid var(--border); border-radius: 12px; padding: 0 12px; font-size: 16px; width: 100%; background: #fff; }
+  .error { color: var(--red); font-size: 13px; }
+  .photo { width: 40px; height: 40px; border-radius: 20px; background: #E8EBF2; flex-shrink: 0; }
+  .spin { opacity: 0.5; }
+</style>
+</head>
+<body>
+<main id="screen"></main>
+<nav class="tabs" id="tabs"></nav>
+
+<script>
+"use strict";
+// ---------- settings kept on this phone ----------
+const store = {
+  get(k) { try { return localStorage.getItem('afloat_' + k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem('afloat_' + k, v); } catch (e) {} },
+  del(k) { try { localStorage.removeItem('afloat_' + k); } catch (e) {} }
+};
+const CATEGORIES = ['Kids', 'Eating Out / Takeaways', 'Work Lunch/Coffee', 'Transport', 'Evening Treats',
+  'Clothes & Shopping', 'Household', 'Days Out', 'Nights Out', 'Birthdays / Xmas', 'Ad hoc'];
+// Which debts count towards "Personal" by default. Change in the Debts view.
+const DEFAULT_DEBTS = ['monzo loan', 'admiral'];
+
+let state = null, chat = [], alerts = [], tab = 'today', goalsView = 'savings', busy = false, lastError = '';
+
+// ---------- talking to Afloat's Google script ----------
+async function apiGet(action) {
+  const url = store.get('api') + '?action=' + action + '&key=' + encodeURIComponent(store.get('key'));
+  const res = await fetch(url, { redirect: 'follow' });
+  const data = await res.json();
+  if (data.error) throw new Error(data.error);
+  return data;
+}
+async function apiPost(body) {
+  body.key = store.get('key');
+  const res = await fetch(store.get('api'), { method: 'POST', redirect: 'follow',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+  const data = await res.json();
+  if (data.error) throw new Error(data.error);
+  return data;
+}
+
+// ---------- formatting ----------
+const money = (n) => (n < 0 ? '−' : '') + '£' + Math.abs(n).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const day = (iso) => new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/London' });
+const time = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Europe/London' }).replace(' ', '').toLowerCase();
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const isToday = (iso) => new Date(iso).toDateString() === new Date().toDateString();
+
+const WAVES = '<svg class="waves" width="30" height="18" viewBox="0 0 30 18" aria-hidden="true"><path d="M3 5.5 C7 2 10.5 2 15 5.5 S23 9 27 5.5" fill="none" stroke="#1E40AF" stroke-width="2.6" stroke-linecap="round"/><path d="M3 13 C7 9.5 10.5 9.5 15 13 S23 16.5 27 13" fill="none" stroke="#1E40AF" stroke-opacity="0.4" stroke-width="2.6" stroke-linecap="round"/></svg>';
+function topBar(label, live) {
+  return '<header class="top"><button class="logo" onclick="go(\'settings\')" aria-label="Afloat settings">afloat</button>' + WAVES +
+    '<span class="label' + (live ? ' live' : '') + '">' + label + '</span></header>';
+}
+
+// ---------- screens ----------
+function todayScreen() {
+  if (!state) return topBar('LIVE', true) + loadingCard();
+  const s = state;
+  const short = s.spendable < 0;
+  const paidToday = s.salaryLanded && isToday(s.salaryLanded.time);
+  const todo = s.items.filter((i) => i.section === 'instant' && !i.paid).length + s.potChecks.filter((p) => p.shortBy > 0).length;
+  let status = paidToday && !todo ? ['var(--green)', 'Paid · checklist done'] :
+    todo && s.salaryLanded ? ['var(--amber)', todo + ' payday action' + (todo === 1 ? '' : 's') + ' to do'] :
+    short ? ['var(--red)', 'Short this pay cycle'] : ['var(--green)', 'On track'];
+  // Spending pots only; savings pots live on Goals. Green dot: enough in the pot
+  // for everything still due before payday. Red: not enough.
+  const spendingPots = ['direct debits', 'subscriptions', 'groceries'];
+  const potRows = s.pots.filter((p) => spendingPots.indexOf(p.name.toLowerCase()) !== -1).map((p) => {
+    const chk = s.potChecks.find((c) => c.name.toLowerCase() === p.name.toLowerCase());
+    const short = chk && chk.shortBy > 0;
+    const dot = '<span aria-label="' + (short ? 'Not enough' : 'Covered') + '" style="width:8px;height:8px;border-radius:4px;flex-shrink:0;background:' + (short ? 'var(--red)' : 'var(--green)') + '"></span>';
+    const note = short ? '<span class="neg small">short ' + money(chk.shortBy) + '</span> ' : '';
+    return '<button class="row" onclick="openPot(\'' + esc(p.name).replace(/'/g, "\\'") + '\')" style="width:100%;border:none;background:none;padding:4px 0;font-size:15px;color:var(--ink);text-align:left"><span style="display:flex;align-items:center;gap:9px">' + dot + esc(p.name) + '</span><span class="muted" style="font-size:14px">' + note + money(p.balance) + ' ›</span></button>';
+  }).join('');
+  return topBar('LIVE', true) +
+    '<section class="card">' +
+      '<div class="row" style="justify-content:flex-start;gap:8px"><span style="width:10px;height:10px;border-radius:5px;background:' + status[0] + '"></span><span style="font-size:14px;font-weight:600;color:' + status[0] + '">' + status[1] + '</span></div>' +
+      '<div class="big' + (short ? ' neg' : '') + '">' + money(s.spendable) + '</div>' +
+      '<div class="muted" style="font-size:14px">' + (short ? 'short until payday' : 'left to spend') + ' · ' + s.daysLeft + ' days to payday (' + day(s.nextPayday) + ')</div>' +
+      '<div class="panel blue row" style="padding:12px 14px"><span>To stay on track<br>until ' + day(s.nextPayday) + '</span><b style="font-size:18px">' + money(s.perDay) + '/day</b></div>' +
+      (s.unpaidInstant > 0 || s.potShort > 0 ? '<div class="small muted">Held back for payments still to make: ' + money(s.unpaidInstant + s.potShort) + '</div>' : '') +
+      '<div class="small muted">Balance as of ' + time(s.updated) + ' · live from Monzo</div>' +
+    '</section>' +
+    '<section class="card"><div class="cap">Pots</div>' + potRows + '</section>' +
+    (s.flex != null ? '<section class="card"><div class="cap">Monzo Flex</div><div style="font-size:24px;font-weight:700" class="' + (s.flex < 0 ? 'neg' : '') + '">' + money(s.flex) + '</div></section>' : '') +
+    '<form class="composer" onsubmit="askFromToday(event)" style="margin-top:4px"><input id="todayAsk" placeholder="Can I afford a £40 gig this weekend?" enterkeyhint="send"><button class="send" aria-label="Send">→</button></form>' +
+    errorLine();
+}
+
+function planScreen() {
+  if (!state) return topBar('PLAN') + loadingCard();
+  const s = state;
+  const instant = s.items.filter((i) => i.section === 'instant');
+  const tickRow = (done, name, sub, amt, warn) =>
+    '<div class="item"><span class="tick ' + (done ? 'done">✓' : 'wait">') + '</span><span class="name">' + esc(name) +
+    '<small style="color:' + (warn ? 'var(--amber)' : done ? 'var(--green)' : 'var(--muted)') + '">' + esc(sub) + '</small></span><b style="font-weight:500">' + amt + '</b></div>';
+  const payRows = instant.map((i) => tickRow(i.paid, i.name,
+    i.paid ? (i.differs ? 'Paid ' + money(i.paidAmount) + ', planned ' + money(i.amount) : 'Done · ' + day(i.paidAt) + ' ' + time(i.paidAt)) : 'Waiting',
+    money(i.amount), i.paid && i.differs)).join('');
+  const potRows = s.potChecks.map((p) => tickRow(p.shortBy === 0, p.name,
+    p.shortBy === 0 ? 'Covered' + (p.spare > 0 ? ' · ' + money(p.spare) + ' spare' : '') : 'Move ' + money(p.shortBy) + ' in', money(p.planned), p.shortBy > 0)).join('');
+  const done = instant.filter((i) => i.paid).length + s.potChecks.filter((p) => p.shortBy === 0).length;
+  const total = instant.length + s.potChecks.length;
+  const upcoming = s.items.filter((i) => i.section !== 'instant' && !i.paid && i.due).sort((a, b) => a.due < b.due ? -1 : 1);
+  const upRows = upcoming.map((i) => '<div class="row" style="font-size:14px"><span><b style="font-weight:600">' + day(i.due) + '</b><br><span class="small muted">' + esc(i.name) + ' · ' + esc(i.pot) + '</span></span><span>' + money(i.amount) + '</span></div>').join('');
+  return topBar('PLAN') +
+    '<section class="card" style="background:' + 'var(--blue)' + ';color:#fff">' +
+      '<div style="font-size:14px;opacity:0.85">' + (s.salaryLanded ? 'Paid ' + day(s.salaryLanded.time) + ' · ' + time(s.salaryLanded.time) : 'Payday ' + day(s.lastPayday) + ' · ' + time(s.lastPayday)) + '</div>' +
+      '<div style="font-size:30px;font-weight:700">' + money(s.salaryLanded ? s.salaryLanded.amount : s.expectedPay || 0) + '</div>' +
+      '<div style="font-size:14px;opacity:0.85">' + done + ' of ' + total + ' actions complete</div>' +
+    '</section>' +
+    '<section class="card"><div class="cap">Pay</div><div class="list">' + payRows + '</div>' +
+      '<div class="cap" style="margin-top:6px">Move to pots</div><div class="list">' + potRows + '</div></section>' +
+    '<section class="card"><div class="cap">Still to come out of pots</div><div class="list">' + (upRows || '<div class="muted small">Nothing left this cycle.</div>') + '</div></section>' +
+    '<section class="panel blue row"><span>Left to spend, to ' + day(s.nextPayday) + '<br><b style="font-size:22px">' + money(s.spendable) + '</b></span><span style="text-align:right">For ' + s.daysLeft + ' days<br><b style="font-size:18px">' + money(s.perDay) + '/day</b></span></section>' +
+    '<p class="small muted" style="text-align:center">To add or change a payment, <a href="#" onclick="go(\'chat\');return false" style="color:var(--blue);font-weight:600">ask in Chat</a>.</p>' + errorLine();
+}
+
+function goalsScreen() {
+  if (!state) return topBar('GOALS') + loadingCard();
+  const s = state;
+  const sw = '<div class="switch"><button class="' + (goalsView === 'savings' ? 'on' : '') + '" onclick="setGoals(\'savings\')">Savings</button><button class="' + (goalsView === 'debts' ? 'on' : '') + '" onclick="setGoals(\'debts\')">Debts</button></div>';
+  if (goalsView === 'savings') {
+    const bills = ['direct debits', 'subscriptions', 'groceries'];
+    const saves = s.pots.filter((p) => bills.indexOf(p.name.toLowerCase()) === -1);
+    const evie = Number(store.get('evie') || 0);
+    const evieSure = store.get('evieSure') === 'yes';
+    return topBar('GOALS') + sw +
+      '<section class="card"><div class="cap">Pots</div><div class="list">' + saves.map((p) =>
+        '<div class="row"><span class="item"><span class="photo"></span><b style="font-weight:600">' + esc(p.name) + '</b></span><b style="font-size:20px">' + money(p.balance) + '</b></div>').join('') + '</div></section>' +
+      '<section class="card"><div class="row"><span class="item"><span class="photo"></span><b style="font-weight:600">Evie\'s Kids Saver</b></span><b style="font-size:20px">' + (evieSure ? '' : '~') + money(evie) + '</b></div>' +
+      '<div class="small muted">Halifax savings account. Afloat can\'t see it, so check it now and then and adjust.</div>' +
+      '<div class="row"><span class="small" style="color:' + (evieSure ? 'var(--green)' : 'var(--amber)') + ';font-weight:600">' + (evieSure ? 'Checked · up to date' : 'Estimate') + '</span><button class="btn ghost" style="height:36px" onclick="adjustEvie()">Adjust balance</button></div></section>';
+  }
+  const off = JSON.parse(store.get('debtsOff') || 'null');
+  const debts = [];
+  if (s.flex != null && s.flex < 0) debts.push({ name: 'Monzo Flex', left: -s.flex, monthly: null, end: 'Live from Monzo' });
+  const seen = {};
+  s.items.forEach((i) => {
+    if (i.remaining && i.remaining > 0 && !seen[i.name]) {
+      seen[i.name] = 1;
+      debts.push({ name: i.name, left: i.remaining, monthly: i.amount, end: i.lastPayment ? 'Ends ' + i.lastPayment : '' });
+    }
+  });
+  const included = (d) => off ? off.indexOf(d.name) === -1 : (d.name === 'Monzo Flex' || DEFAULT_DEBTS.some((w) => d.name.toLowerCase().indexOf(w) !== -1));
+  const inc = debts.filter(included), exc = debts.filter((d) => !included(d));
+  const total = inc.reduce((a, d) => a + d.left, 0);
+  const row = (d, on) => '<div class="row"><span style="display:flex;flex-direction:column"><b style="font-weight:600;font-size:14px">' + esc(d.name) + '</b><span class="small muted">' +
+    (d.monthly ? money(d.monthly) + '/mo · ' : '') + esc(d.end) + '</span></span><span style="display:flex;align-items:center;gap:10px"><b style="color:' + (on ? 'var(--red)' : 'var(--muted)') + '">' + money(d.left) + '</b>' +
+    '<button class="chip' + (on ? ' set' : '') + '" onclick="toggleDebt(\'' + esc(d.name).replace(/'/g, "\\'") + '\')">' + (on ? 'In' : 'Out') + '</button></span></div>';
+  return topBar('GOALS') + sw +
+    '<section class="card"><div class="cap">Personal</div><div style="font-size:36px;font-weight:700;color:var(--red)">' + money(total) + '</div>' +
+    '<div class="list">' + inc.map((d) => row(d, true)).join('') + '</div></section>' +
+    (exc.length ? '<section class="card"><div class="cap">Excluded</div><div class="list">' + exc.map((d) => row(d, false)).join('') + '</div></section>' : '') +
+    '<p class="small muted">Balances come from your sheet, except Flex which is live. Tap In or Out to choose what counts as yours.</p>';
+}
+
+function alertsScreen() {
+  const list = alerts.length ? alerts.map((a) =>
+    '<section class="card" style="' + (a.urgent ? 'border:1.5px solid var(--red)' : '') + '"><div class="row small"><b style="color:' + (a.urgent ? 'var(--red)' : a.kind === 'payday' ? 'var(--green)' : 'var(--amber)') + ';letter-spacing:0.4px">' + esc(a.title.toUpperCase()) + '</b><span class="muted">' + day(a.time) + ' · ' + time(a.time) + '</span></div><div style="font-size:15px;line-height:1.45">' + esc(a.text) + '</div></section>').join('')
+    : '<section class="card"><div class="muted">Nothing to flag. Afloat checks every 30 minutes and tells you if anything\'s off.</div></section>';
+  return topBar('ALERTS') + list + errorLine();
+}
+
+function chatScreen() {
+  let html = topBar('CHAT');
+  let lastDay = '';
+  chat.forEach((m, idx) => {
+    const d = new Date(m.time).toDateString();
+    if (d !== lastDay) { html += '<div class="stamp">' + (isToday(m.time) ? 'Today' : day(m.time)) + '</div>'; lastDay = d; }
+    if (m.items && m.items.type === 'review') { html += reviewBubble(m, idx); return; }
+    if (m.items && m.items.type === 'action') { html += actionBubble(m); return; }
+    html += '<div class="bubble ' + (m.role === 'user' ? 'me' : 'them') + '">' + esc(m.text) + '</div>';
+  });
+  if (busy) html += '<div class="bubble them spin">Thinking…</div>';
+  html += '<form class="composer" onsubmit="sendChat(event)" style="margin-top:auto"><input id="chatIn" placeholder="Ask about your money…" enterkeyhint="send"><button class="send" aria-label="Send">→</button></form>' + errorLine();
+  return html;
+}
+
+function reviewBubble(m, idx) {
+  const items = m.items.items || [];
+  let rows = items.map((it, j) => {
+    let pick;
+    if (it.category) {
+      pick = '<button class="chip set" onclick="openPick(' + idx + ',' + j + ')">✓ ' + esc(it.category) + ' · change</button>';
+    } else {
+      const opts = it.open ? CATEGORIES : (it.suggestion ? [it.suggestion].concat(CATEGORIES.filter((c) => c !== it.suggestion).slice(0, 2)) : CATEGORIES.slice(0, 3));
+      pick = '<div class="small" style="color:var(--amber);font-weight:600">' + esc(it.question || 'Which category?') + '</div><div class="chips">' +
+        opts.map((c) => '<button class="chip" onclick="pickCat(' + idx + ',' + j + ',\'' + c.replace(/'/g, "\\'") + '\')">' + esc(c) + '</button>').join('') +
+        (it.open ? '' : '<button class="chip" onclick="openPick(' + idx + ',' + j + ')">More…</button>') + '</div>';
+    }
+    return '<div style="display:flex;flex-direction:column;gap:6px"><div class="row" style="align-items:flex-start;font-size:14px"><span><b style="font-weight:600">' + esc(it.name) + '</b><br><span class="small muted">' + esc(it.time) + ' · ' + esc(it.via) + '</span></span><b style="font-weight:600">' + money(it.amount) + '</b></div>' + pick + '</div>';
+  }).join('');
+  return '<div class="bubble them" style="width:92%;white-space:normal;display:flex;flex-direction:column;gap:10px"><div class="stamp" style="align-self:flex-start">8:00pm · Daily review</div><div>' + esc(m.text) + '</div>' +
+    (items.length ? '<div class="list">' + rows + '</div><div class="row" style="border-top:1.5px solid var(--border);padding-top:8px;font-weight:700;font-size:14px"><span>Spent today</span><span>' + money(m.items.total || 0) + '</span></div>' : '') + '</div>';
+}
+
+const SECTION_LABEL = { instant: 'Pay instantly', dd: 'Direct Debits pot', subs: 'Subscriptions pot' };
+function actionBubble(m) {
+  const a = m.items.action || {};
+  const lines = [];
+  if (a.type === 'add_payment') {
+    lines.push(['Add', a.name], ['From', SECTION_LABEL[a.section] || a.section], ['Amount', money(Number(a.amount || 0))],
+      ['When', a.day === 'payday' ? 'Payday' : 'Day ' + a.day], ['Matches', a.keyword]);
+    if (a.last) lines.push(['Last payment', a.last]);
+    if (a.first) lines.push(['First payment', a.first]);
+  } else if (a.type === 'change_payment') {
+    lines.push(['Change', a.match]);
+    ['name', 'keyword', 'day', 'amount', 'last'].forEach((k) => { if (a[k] !== undefined && a[k] !== null && a[k] !== '') lines.push([k === 'last' ? 'Last payment' : k[0].toUpperCase() + k.slice(1), k === 'amount' ? money(Number(a[k])) : a[k]]); });
+  } else if (a.type === 'remove_payment') {
+    lines.push(['Remove', a.match]);
+  }
+  const table = lines.map((l) => '<div class="row small"><span class="muted">' + esc(l[0]) + '</span><b style="font-weight:600;text-align:right">' + esc(l[1]) + '</b></div>').join('');
+  const st = m.items.status;
+  const foot = st === 'pending'
+    ? '<div class="row" style="justify-content:flex-end;gap:8px"><button class="btn ghost" style="height:36px" onclick="settle(\'' + m.items.id + '\', false)">Cancel</button><button class="btn" style="height:36px" onclick="settle(\'' + m.items.id + '\', true)">Confirm</button></div>'
+    : '<div class="small" style="font-weight:600;color:' + (st === 'done' ? 'var(--green)' : 'var(--muted)') + '">' + (st === 'done' ? '✓ Done' : st === 'failed' ? 'Didn\'t work' : 'Cancelled') + '</div>';
+  return '<div class="bubble them" style="white-space:normal;display:flex;flex-direction:column;gap:10px"><div>' + esc(m.text) + '</div><div class="panel blue" style="display:flex;flex-direction:column;gap:4px">' + table + '</div>' + foot + '</div>';
+}
+async function settle(id, yes) {
+  busy = true; render();
+  try { chat = (await apiPost({ action: yes ? 'confirm' : 'cancel', id: id })).messages; lastError = ''; if (yes) refresh(); }
+  catch (e) { lastError = e.message; }
+  busy = false; render();
+}
+
+let potName = null;
+function openPot(name) { potName = name; tab = 'pot'; render(); document.getElementById('screen').scrollTop = 0; }
+function potScreen() {
+  const s = state;
+  const pot = s.pots.find((p) => p.name === potName) || { name: potName, balance: 0 };
+  const chk = s.potChecks.find((c) => c.name.toLowerCase() === pot.name.toLowerCase());
+  const mine = s.items.filter((i) => i.pot && i.pot.toLowerCase() === pot.name.toLowerCase());
+  const due = mine.filter((i) => !i.paid && i.due).sort((a, b) => a.due < b.due ? -1 : 1);
+  const paid = mine.filter((i) => i.paid);
+  let box;
+  if (!chk) box = '<div class="panel green" style="font-weight:600">No fixed payments come out of this pot.</div>';
+  else if (chk.shortBy > 0) box = '<div class="panel red" style="font-weight:600">Short by ' + money(chk.shortBy) + '. Move ' + money(chk.shortBy) + ' in to cover everything below.</div>';
+  else box = '<div class="panel green" style="font-weight:600">✓ Covers everything below' + (chk.spare > 0 ? ', with ' + money(chk.spare) + ' spare.' : ', exactly.') + '</div>';
+  const row = (i, done) => '<div class="row" style="font-size:14px' + (done ? ';color:var(--muted)' : '') + '"><span><b style="font-weight:600">' + (done ? '✓ ' : '') + (i.due ? day(i.due) : '') + '</b><br><span class="small muted">' + esc(i.name) + '</span></span><span>' + money(done ? i.paidAmount : i.amount) + '</span></div>';
+  return topBar('POT') +
+    '<button class="chip" style="align-self:flex-start;border:none;background:none;padding:0;font-size:15px" onclick="go(\'today\')">‹ Back to today</button>' +
+    '<section class="card"><div class="muted small">' + esc(pot.name) + ' pot</div>' +
+      '<div class="row"><span style="font-size:36px;font-weight:700">' + money(pot.balance) + '</span>' +
+      (chk ? '<span class="muted" style="font-size:13px;text-align:right">' + money(chk.stillToPay) + '<br>to come out</span>' : '') + '</div>' + box + '</section>' +
+    (chk ? '<section class="card"><div class="cap">Coming out before ' + day(s.nextPayday) + '</div><div class="list">' + (due.map((i) => row(i, false)).join('') || '<div class="small muted">Nothing left to come out.</div>') + '</div>' +
+      (due.length ? '<div class="row" style="border-top:1.5px solid var(--border);padding-top:8px;font-weight:700;font-size:14px"><span>Total</span><span>' + money(chk.stillToPay) + '</span></div>' : '') + '</section>' : '') +
+    (paid.length ? '<section class="card"><div class="cap">Paid</div><div class="list">' + paid.map((i) => row(i, true)).join('') + '</div></section>' : '');
+}
+
+function settingsScreen() {
+  const api = store.get('api') || '';
+  return '<header class="top"><span class="logo">afloat</span>' + WAVES + '<span class="label">SETTINGS</span></header>' +
+    '<section class="card"><div class="cap">Connect this phone</div>' +
+      '<label class="small muted">Afloat web address (from Apps Script, ends in /exec)</label><input class="field" id="apiIn" value="' + esc(api) + '" autocapitalize="off" autocorrect="off" spellcheck="false">' +
+      '<label class="small muted">Passcode</label><input class="field" id="keyIn" type="password" value="' + esc(store.get('key') || '') + '" autocapitalize="off">' +
+      '<button class="btn" onclick="saveSettings()">Save and test</button><div id="setMsg" class="small"></div></section>' +
+    (api ? '<section class="card"><div class="cap">Monzo</div><div class="small muted">Connect or reconnect your Monzo account. You\'ll need to approve it in the Monzo app afterwards.</div><button class="btn ghost" onclick="connectMonzo()">Connect Monzo</button></section>' : '') +
+    (store.get('api') ? '<button class="btn ghost" onclick="go(\'today\')">‹ Back to today</button>' : '');
+}
+
+function loadingCard() { return '<section class="card"><div class="muted">Getting your balances…</div></section>' + errorLine(); }
+function errorLine() { return lastError ? '<div class="panel red">' + esc(lastError) + ' <button class="chip" onclick="refresh()">Try again</button></div>' : ''; }
+
+// ---------- actions ----------
+const TABS = [
+  ['today', 'Today', '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/>'],
+  ['plan', 'Plan', '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>'],
+  ['goals', 'Goals', '<path d="M4 19h16M6 15l4-4 3 3 5-6"/>'],
+  ['alerts', 'Alerts', '<path d="M6 16V11a6 6 0 1112 0v5l1.5 2h-15zM10 20a2 2 0 004 0"/>'],
+  ['chat', 'Chat', '<path d="M5 5h14v10H10l-5 4z"/>']
+];
+function render() {
+  const screens = { today: todayScreen, plan: planScreen, goals: goalsScreen, alerts: alertsScreen, chat: chatScreen, settings: settingsScreen, pot: () => state ? potScreen() : loadingCard() };
+  const main = document.getElementById('screen');
+  main.innerHTML = screens[tab]();
+  if (tab === 'chat') main.scrollTop = main.scrollHeight;
+  document.getElementById('tabs').style.display = tab === 'settings' ? 'none' : 'grid';
+  document.getElementById('tabs').innerHTML = TABS.map((t) => '<button class="' + (tab === t[0] ? 'on' : '') + '" onclick="go(\'' + t[0] + '\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + t[2] + '</svg>' + t[1] + '</button>').join('');
+}
+function go(t) { tab = t; render(); if (t === 'chat') loadChat(); if (t === 'alerts') loadAlerts(); }
+function setGoals(v) { goalsView = v; render(); }
+
+async function refresh() {
+  lastError = '';
+  try { state = await apiGet('state'); store.set('cache', JSON.stringify(state)); }
+  catch (e) { lastError = e.message.indexOf('fetch') !== -1 ? 'Can\'t reach Afloat. Check your signal.' : e.message; }
+  render();
+}
+async function loadChat() { try { chat = (await apiGet('chat')).messages; } catch (e) { lastError = e.message; } if (tab === 'chat') render(); }
+async function loadAlerts() { try { alerts = (await apiGet('alerts')).alerts; } catch (e) { lastError = e.message; } if (tab === 'alerts') render(); }
+
+async function sendChat(ev) {
+  ev.preventDefault();
+  const input = document.getElementById('chatIn');
+  const text = input.value.trim();
+  if (!text || busy) return;
+  chat.push({ role: 'user', text: text, time: new Date().toISOString() });
+  busy = true; render();
+  try { chat = (await apiPost({ action: 'chat', text: text })).messages; lastError = ''; }
+  catch (e) { lastError = e.message; }
+  busy = false; render();
+}
+function askFromToday(ev) {
+  ev.preventDefault();
+  const text = document.getElementById('todayAsk').value.trim();
+  if (!text) return;
+  tab = 'chat'; render();
+  document.getElementById('chatIn').value = text;
+  sendChat({ preventDefault() {} });
+}
+function openPick(idx, j) { const it = chat[idx].items.items[j]; it.category = null; it.open = true; it.question = it.question || 'Pick a category:'; render(); }
+async function pickCat(idx, j, cat) {
+  const it = chat[idx].items.items[j];
+  it.category = cat; it.open = false; render();
+  try { await apiPost({ action: 'category', id: it.id, category: cat, name: it.name, amount: it.amount }); }
+  catch (e) { lastError = e.message; render(); }
+}
+function toggleDebt(name) {
+  let off = JSON.parse(store.get('debtsOff') || 'null');
+  if (!off) {
+    off = [];
+    // First change: start from the defaults.
+    const s = state; const names = [];
+    if (s.flex != null && s.flex < 0) names.push('Monzo Flex');
+    s.items.forEach((i) => { if (i.remaining > 0 && names.indexOf(i.name) === -1) names.push(i.name); });
+    names.forEach((n) => { if (!(n === 'Monzo Flex' || DEFAULT_DEBTS.some((w) => n.toLowerCase().indexOf(w) !== -1))) off.push(n); });
+  }
+  const at = off.indexOf(name);
+  if (at === -1) off.push(name); else off.splice(at, 1);
+  store.set('debtsOff', JSON.stringify(off));
+  render();
+}
+function adjustEvie() {
+  const v = prompt('Evie\'s Kids Saver balance today (£)', store.get('evie') || '');
+  if (v === null) return;
+  const n = parseFloat(String(v).replace(/[£,\s]/g, ''));
+  if (isNaN(n)) return;
+  store.set('evie', n.toFixed(2)); store.set('evieSure', 'yes'); store.set('evieChecked', new Date().toISOString());
+  render();
+}
+// The £50 goes in on the 1st: after that, show it as an estimate until checked.
+function evieTick() {
+  const checked = store.get('evieChecked');
+  if (!checked) return;
+  const c = new Date(checked), now = new Date();
+  let firsts = (now.getFullYear() - c.getFullYear()) * 12 + (now.getMonth() - c.getMonth());
+  if (firsts > 0) {
+    store.set('evie', (Number(store.get('evie') || 0) + 50 * firsts).toFixed(2));
+    store.set('evieSure', 'no');
+    store.set('evieChecked', new Date(now.getFullYear(), now.getMonth(), 1).toISOString());
+  }
+}
+async function saveSettings() {
+  const api = document.getElementById('apiIn').value.trim();
+  const key = document.getElementById('keyIn').value.trim();
+  const msg = document.getElementById('setMsg');
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(api)) { msg.innerHTML = '<span class="error">That address should start with https://script.google.com/macros/s/ and end with /exec</span>'; return; }
+  if (key.length < 12) { msg.innerHTML = '<span class="error">The passcode needs at least 12 characters.</span>'; return; }
+  store.set('api', api); store.set('key', key);
+  msg.textContent = 'Testing…';
+  try { await apiGet('ping'); msg.innerHTML = '<span style="color:var(--green);font-weight:600">Connected.</span>'; render(); }
+  catch (e) { msg.innerHTML = '<span class="error">' + esc(e.message) + '</span>'; }
+}
+function connectMonzo() {
+  window.location.href = store.get('api') + '?action=connect&key=' + encodeURIComponent(store.get('key'));
+}
+
+// ---------- start ----------
+// Evie's saver as last checked on 17 Dec 2026, until you adjust it in the app.
+if (!store.get('evie')) { store.set('evie', '1070.92'); store.set('evieSure', 'yes'); store.set('evieChecked', '2026-12-17T12:00:00Z'); }
+evieTick();
+try { state = JSON.parse(store.get('cache') || 'null'); } catch (e) { state = null; }
+if (!store.get('api') || !store.get('key')) { tab = 'settings'; render(); }
+else { render(); refresh(); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && store.get('api')) refresh(); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
