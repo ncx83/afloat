@@ -90,8 +90,13 @@ const store = {
   set(k, v) { try { localStorage.setItem('afloat_' + k, v); } catch (e) {} },
   del(k) { try { localStorage.removeItem('afloat_' + k); } catch (e) {} }
 };
-const CATEGORIES = ['Kids', 'Eating Out / Takeaways', 'Work Lunch/Coffee', 'Transport', 'Evening Treats',
-  'Clothes & Shopping', 'Household', 'Days Out', 'Nights Out', 'Birthdays / Xmas', 'Ad hoc'];
+const CATEGORIES = ['Car (petrol & parking)', 'Celebrations', 'Charity', 'Clothes', 'Debt Payment (ad hoc)',
+  'Eating Out / Takeaways', 'Family Days Out', 'Groceries (ad hoc)', 'Groceries (additional big shop)',
+  'Groceries (evening treats)', 'Holidays', 'Household', 'Just for Me', 'Kids', 'Nights Out & Gigs',
+  'Personal Care', 'Public Transport', 'Technology', 'Work Lunch/Coffee', 'Unclassified'];
+const POT_ORDER = ['direct debits', 'subscriptions', 'groceries'];
+const potRank = (n) => { const i = POT_ORDER.indexOf(String(n).toLowerCase()); return i < 0 ? 99 : i; };
+let wishes = null, wishDraft = null, spendDay = null;
 
 let state = null, chat = [], alerts = [], tab = 'today', goalsView = 'savings', debtView = 'chart', busy = false, lastError = '', refreshing = false;
 let photos = {};
@@ -153,7 +158,7 @@ function todayScreen() {
   // Spending pots only; savings pots live on Goals. Green dot: enough in the pot
   // for everything still due before payday. Red: not enough.
   const spendingPots = ['direct debits', 'subscriptions', 'groceries'];
-  const potRows = s.pots.filter((p) => spendingPots.indexOf(p.name.toLowerCase()) !== -1).map((p) => {
+  const potRows = s.pots.filter((p) => spendingPots.indexOf(p.name.toLowerCase()) !== -1).sort((a, b) => potRank(a.name) - potRank(b.name)).map((p) => {
     const chk = s.potChecks.find((c) => c.name.toLowerCase() === p.name.toLowerCase());
     const short = chk && chk.shortBy > 0;
     const dot = '<span aria-label="' + (short ? 'Not enough' : 'Covered') + '" style="width:8px;height:8px;border-radius:4px;flex-shrink:0;background:' + (short ? 'var(--red)' : 'var(--green)') + '"></span>';
@@ -165,6 +170,7 @@ function todayScreen() {
       '<div class="row" style="justify-content:flex-start;gap:8px"><span style="width:10px;height:10px;border-radius:5px;background:' + status[0] + '"></span><span style="font-size:14px;font-weight:600;color:' + status[0] + '">' + status[1] + '</span></div>' +
       '<div class="row"><div class="big' + (s.balance < 0 ? ' neg' : '') + '">' + money(s.balance) + '</div>' + pic('cardCurrent', 40, 25) + '</div>' +
       '<div class="muted" style="font-size:14px">' + 'in Monzo · ' + s.daysLeft + ' days to payday (' + day(s.nextPayday) + ')</div>' +
+      (s.overdraftUsed > 0 ? '<div style="font-size:13px;font-weight:600;color:var(--red)">Using ' + money(s.overdraftUsed) + ' of your ' + money(s.overdraftLimit || 150) + ' overdraft · about ' + money(s.overdraftUsed * 0.0278) + ' a month in interest at most</div>' : '') +
       '<div style="height:10px;border-radius:5px;background:#E8EBF2;overflow:hidden"><div style="height:100%;border-radius:5px;background:var(--coral);width:' + Math.max(0, Math.min(100, Math.round(100 * Math.max(0, s.spendable) / Math.max(1, Math.max(0, s.spendable) + (s.cycleSpent || 0))))) + '%"></div></div>' +
       '<div class="panel blue row" style="padding:12px 14px"><span>To stay on track<br>until ' + day(s.nextPayday) + '</span><b style="font-size:18px">' + money(s.perDay) + '/day</b></div>' +
       (Math.abs(s.balance - s.spendable) >= 0.01 ? '<div role="button" onclick="event.stopPropagation();askAbout(\'Afloat has identified a mismatch between my Monzo balance and what I should have left after planned payments. Investigate the mismatch: which planned payments or pots are causing it, and what should I do?\')" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;border-radius:10px;padding:9px 12px;background:#FEF3E2;color:#9A5B00;font-size:13px;font-weight:600;text-align:left"><span>⚠ Mismatch identified<br><span style="font-weight:500">After planned payments you should have ' + money(s.spendable) + '. Tap to investigate ›</span></span></div>' : '') +
@@ -186,7 +192,7 @@ function planScreen() {
   const payRows = instant.map((i) => tickRow(i.paid, i.name,
     i.paid ? (i.differs ? 'Paid ' + money(i.paidAmount) + ', planned ' + money(i.amount) : 'Done · ' + day(i.paidAt) + ' ' + time(i.paidAt)) : 'Waiting',
     money(i.amount), i.paid && i.differs)).join('');
-  const potRows = s.potChecks.map((p) => tickRow(p.shortBy === 0, p.name,
+  const potRows = s.potChecks.slice().sort((a, b) => potRank(a.name) - potRank(b.name)).map((p) => tickRow(p.shortBy === 0, p.name,
     p.shortBy === 0 ? 'Covered' + (p.spare > 0 ? ' · ' + money(p.spare) + ' spare' : '') : 'Move ' + money(p.shortBy) + ' in', money(p.planned), p.shortBy > 0)).join('');
   const done = instant.filter((i) => i.paid).length + s.potChecks.filter((p) => p.shortBy === 0).length;
   const total = instant.length + s.potChecks.length;
@@ -211,9 +217,7 @@ function goalsScreen() {
   const s = state;
   const seg = (v, label) => '<button class="' + (goalsView === v ? 'on' : '') + '" onclick="setGoals(\'' + v + '\')">' + label + '</button>';
   const sw = '<div class="switch">' + seg('savings', 'Savings') + seg('wish', 'Wishlist') + seg('debts', 'Debts') + '</div>';
-  if (goalsView === 'wish') {
-    return topBar('GOALS') + sw + '<section class="card"><div class="cap">Wishlist</div><div class="muted" style="font-size:14px;line-height:1.45">Coming next: paste a link and Afloat fills in the name, price and picture, checks the price each week and tells you when you can afford it.</div></section>';
-  }
+  if (goalsView === 'wish') return topBar('GOALS') + sw + wishScreen();
   if (goalsView === 'debts') return topBar('GOALS') + sw + debtsView();
   const potLike = (w) => s.pots.find((p) => p.name.toLowerCase().indexOf(w) !== -1);
   const holiday = potLike('holiday'), sophie = potLike('sophie');
@@ -437,6 +441,112 @@ function potScreen() {
     (paid.length ? '<section class="card"><div class="cap">Paid</div><div class="list">' + paid.map((i) => row(i, true)).join('') + '</div></section>' : '');
 }
 
+function cycleDays(s) {
+  const out = [], start = new Date(s.lastPayday), end = new Date(s.nextPayday);
+  const key = (d) => d.toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+  for (let d = new Date(start); d < end; d = new Date(d.getTime() + 864e5)) out.push({ key: key(d), date: new Date(d), spent: 0 });
+  (s.cycleSpends || []).forEach((t) => { const k = key(new Date(t.time)); const day = out.find((x) => x.key === k); if (day) day.spent += t.amount; });
+  return out;
+}
+function spendSummary(s, total) {
+  const plan = s.planPerDay || 0, days = cycleDays(s);
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+  const gone = Math.max(1, days.findIndex((d) => d.key === today) + 1 || days.length);
+  const allowed = plan * gone, diff = total - allowed;
+  return '<section class="card"><div class="muted small">Unplanned spending since payday</div><div style="font-size:36px;font-weight:700">' + money(total) + '</div>' +
+    '<div class="small muted">Day ' + gone + ' of ' + days.length + ' · plan ' + money(plan) + '/day · ' + money(allowed) + ' so far</div>' +
+    (plan ? '<div class="small" style="font-weight:600;color:' + (diff > 0.5 ? 'var(--red)' : 'var(--green)') + '">' + (diff > 0.5 ? money(diff) + ' over plan so far' : money(-diff) + ' under plan so far') + '</div>' : '') + '</section>';
+}
+function dailyChart(s) {
+  const plan = s.planPerDay || 0, days = cycleDays(s);
+  if (!days.length) return '';
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+  const max = Math.max(plan * 1.6, ...days.map((d) => d.spent), 1);
+  const W = 320, H = 130, bw = W / days.length;
+  const y = (v) => H - (v / max) * H;
+  const over = days.filter((d) => d.key <= today && d.spent > plan + 0.004).length;
+  const okd = days.filter((d) => d.key <= today).length - over;
+  const bars = days.map((d, i) => {
+    const h = Math.max(d.spent > 0 ? 2 : 0, (d.spent / max) * H), red = d.spent > plan + 0.004;
+    const sel = spendDay === d.key;
+    return '<rect x="' + (i * bw + bw * 0.15).toFixed(1) + '" y="' + (H - h).toFixed(1) + '" width="' + (bw * 0.7).toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2" fill="' + (red ? '#DC2626' : '#2563EB') + '" opacity="' + (spendDay && !sel ? 0.45 : 1) + '"/>' +
+      '<rect x="' + (i * bw).toFixed(1) + '" y="0" width="' + bw.toFixed(1) + '" height="' + H + '" fill="transparent" onclick="spendDay=spendDay===\'' + d.key + '\'?null:\'' + d.key + '\';render()"/>';
+  }).join('');
+  const ticks = days.map((d, i) => (i % 7 === 0 || i === days.length - 1) ? '<text x="' + (i * bw + bw / 2).toFixed(1) + '" y="' + (H + 14) + '" font-size="10" fill="#6B7280" text-anchor="middle">' + d.date.getDate() + '</text>' : '').join('');
+  const line = plan ? '<line x1="0" x2="' + W + '" y1="' + y(plan).toFixed(1) + '" y2="' + y(plan).toFixed(1) + '" stroke="#6B7280" stroke-width="1.5" stroke-dasharray="6 4"/>' : '';
+  const picked = spendDay ? days.find((d) => d.key === spendDay) : null;
+  const pickedList = picked ? (s.cycleSpends || []).filter((t) => new Date(t.time).toLocaleDateString('en-CA', { timeZone: 'Europe/London' }) === picked.key) : [];
+  return '<section class="card"><div class="row"><span class="cap" style="margin:0">Daily spending</span><span class="small muted">' + day(s.lastPayday) + ' – ' + day(s.nextPayday) + '</span></div>' +
+    '<div class="small" style="display:flex;gap:14px"><span><b style="color:#2563EB">' + okd + '</b> <span class="muted">days on plan</span></span><span><b style="color:#DC2626">' + over + '</b> <span class="muted">days over</span></span></div>' +
+    '<svg viewBox="0 0 ' + W + ' ' + (H + 18) + '" width="100%" role="img" aria-label="Spending per day against a plan of ' + money(plan) + ' a day">' + bars + line + ticks + '</svg>' +
+    '<div class="small muted" style="display:flex;gap:12px;flex-wrap:wrap"><span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:#2563EB"></span> Within plan</span><span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:#DC2626"></span> Over</span><span>- - Plan ' + money(plan) + '/day</span></div>' +
+    (picked ? '<div style="border-top:1px solid var(--line);padding-top:8px"><div class="row small"><b>' + day(picked.date.toISOString()) + '</b><b>' + money(picked.spent) + '</b></div>' +
+      (pickedList.length ? pickedList.map((t) => '<div class="row small"><span class="muted">' + esc(t.name) + (t.category ? ' · ' + esc(t.category) : '') + '</span><span>' + money(t.amount) + '</span></div>').join('') : '<div class="small muted">Nothing spent.</div>') + '</div>'
+      : '<div class="small muted">Tap a bar to see that day.</div>') + '</section>';
+}
+function wishScreen() {
+  if (wishes === null) { loadWishes(); return '<section class="card"><div class="muted">Getting your wishlist…</div></section>'; }
+  const want = wishes.filter((w) => w.status === 'want'), bought = wishes.filter((w) => w.status === 'bought');
+  const total = want.reduce((a, w) => a + w.price, 0);
+  // Only money beyond what the rest of the pay cycle needs counts as spare.
+  const spare = state ? Math.max(0, state.spendable - (state.planPerDay || state.perDay || 0) * state.daysLeft) : 0;
+  const next = state && state.upcoming && state.upcoming[0];
+  const google = (n) => 'https://www.google.com/search?tbm=shop&q=' + encodeURIComponent(n);
+  const card = (w) => '<div style="display:flex;gap:12px;align-items:flex-start">' +
+    (w.image ? '<img src="' + esc(w.image) + '" alt="" style="width:64px;height:64px;object-fit:contain;border-radius:10px;background:#fff;border:1px solid var(--line);flex-shrink:0">' : '<div style="width:64px;height:64px;border-radius:10px;background:var(--blue-soft);flex-shrink:0"></div>') +
+    '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><div class="row"><b style="font-size:15px">' + esc(w.name) + '</b><b>' + money(w.price) + '</b></div>' +
+    '<div class="small muted">' + esc(w.shop || 'No link') + ' · added ' + day(new Date(w.added).toISOString()) + (w.wasPrice ? ' · was ' + money(w.wasPrice) : '') + '</div>' +
+    '<div class="small muted">' + (w.url ? 'Weekly price check · on' : 'No link, so no price check') + '</div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">' + (w.url ? '<a class="chip" style="display:inline-flex;align-items:center;text-decoration:none" href="' + esc(w.url) + '" target="_blank">Open</a>' : '') +
+    '<a class="chip" style="display:inline-flex;align-items:center;text-decoration:none" href="' + google(w.name) + '" target="_blank">Find it cheaper</a>' +
+    '<button class="chip" onclick="wishSet(\'' + w.id + '\',\'bought\')">Bought it</button><button class="chip" style="color:var(--red)" onclick="wishSet(\'' + w.id + '\',\'removed\')">Remove</button></div></div></div>';
+  let verdict = '';
+  if (want.length) {
+    verdict = total <= spare
+      ? 'You could cover ' + (want.length > 1 ? 'all of these' : 'it') + ' this pay cycle and still keep to your daily plan.'
+      : 'That\'s too much this pay cycle' + (next ? ', but it could work after the ' + day(next.date) + ' payday, when you\'re expected to have about ' + money(Math.max(0, next.spare)) + ' spare' : '') + '.';
+  }
+  const d = wishDraft;
+  const form = d ? '<section class="card"><div class="cap">Add to wishlist</div>' +
+      '<input id="wName" placeholder="Name" value="' + esc(d.name || '') + '" style="height:42px;border-radius:10px;border:1.5px solid var(--border);padding:0 12px;font-size:15px">' +
+      '<input id="wPrice" inputmode="decimal" placeholder="Price (£)" value="' + (d.price || '') + '" style="height:42px;border-radius:10px;border:1.5px solid var(--border);padding:0 12px;font-size:15px">' +
+      (d.image ? '<img src="' + esc(d.image) + '" alt="" style="width:80px;height:80px;object-fit:contain">' : '') +
+      (d.note ? '<div class="small muted">' + esc(d.note) + '</div>' : '') +
+      '<div style="display:flex;gap:8px"><button class="btn" onclick="wishSave()">Add</button><button class="btn ghost" onclick="wishDraft=null;render()">Cancel</button></div></section>'
+    : '<section class="card"><div class="cap">Add something</div><div style="display:flex;gap:8px"><input id="wUrl" placeholder="Paste a link" style="flex:1;min-width:0;height:42px;border-radius:10px;border:1.5px solid var(--border);padding:0 12px;font-size:15px"><button class="btn" onclick="wishLookup()">Add</button></div>' +
+      '<div class="small muted">Paste a link and the price and picture fill in, with a short name instead of the full shop title. No link? <a href="#" onclick="wishDraft={};render();return false">Type it in</a>.</div></section>';
+  return form +
+    (want.length ? '<section class="card"><div class="cap">Wishlist</div><div class="list" style="gap:16px">' + want.map(card).join('') + '</div>' +
+      '<div class="panel blue" style="font-size:14px;line-height:1.45">' + (want.length > 1 ? 'All together: ' : '') + '<b>' + money(total) + '</b>. ' + verdict + '</div></section>'
+      : '<section class="card"><div class="muted">Nothing on your wishlist yet.</div></section>') +
+    (bought.length ? '<section class="card"><div class="cap">Bought</div>' + bought.map((w) => '<div class="row small"><span class="muted">✓ ' + esc(w.name) + '</span><span>' + money(w.price) + '</span></div>').join('') + '</section>' : '') + errorLine();
+}
+async function loadWishes() {
+  try { wishes = (await apiGet('wishlist')).items; } catch (e) { wishes = []; lastError = e.message; }
+  render();
+}
+async function wishLookup() {
+  const url = (document.getElementById('wUrl') || {}).value || '';
+  if (!url.trim()) { lastError = 'Paste a link first'; render(); return; }
+  wishDraft = { url: url.trim(), note: 'Looking it up…' }; render();
+  try {
+    const r = await apiPost({ action: 'wishlookup', url: url.trim() });
+    wishDraft = Object.assign({ url: url.trim() }, r, { note: r.price ? '' : 'Couldn\'t read the price from that page, so please add it.' });
+  } catch (e) { wishDraft = { url: url.trim(), note: 'Couldn\'t read that page. Add the name and price yourself.' }; }
+  render();
+}
+async function wishSave() {
+  const name = document.getElementById('wName').value.trim(), price = parseFloat(document.getElementById('wPrice').value.replace(/[£,]/g, ''));
+  if (!name || !(price > 0)) { wishDraft.note = 'Add a name and a price.'; render(); return; }
+  try { wishes = (await apiPost({ action: 'wishadd', item: Object.assign({}, wishDraft, { name: name, price: price }) })).items; wishDraft = null; }
+  catch (e) { lastError = e.message; }
+  render();
+}
+async function wishSet(id, status) {
+  if (status === 'removed' && !confirm('Remove this from your wishlist?')) return;
+  try { wishes = (await apiPost({ action: 'wishupdate', id: id, status: status })).items; } catch (e) { lastError = e.message; }
+  render();
+}
 function spendScreen() {
   const s = state;
   const list = (s.cycleSpends || []).slice().sort((a, b) => a.time < b.time ? 1 : -1);
@@ -450,7 +560,7 @@ function spendScreen() {
   const top = cats.length ? byCat[cats[0]] : 1;
   return topBar('SPENDING') +
     '<button class="chip" style="align-self:flex-start;border:none;background:none;padding:0;font-size:15px" onclick="go(\'today\')">‹ Back to today</button>' +
-    '<section class="card"><div class="muted small">Unplanned spending since payday</div><div style="font-size:36px;font-weight:700">' + money(total) + '</div><div class="small muted">Day-to-day spending only. Bills, pot moves and planned payments aren\'t included.</div></section>' +
+    spendSummary(s, total) + dailyChart(s) +
     (todo.length ? '<section class="card"><div class="cap" style="color:var(--amber)">Needs a category · ' + todo.length + '</div><div class="list">' + todo.map(line).join('') + '</div></section>' : '') +
     (cats.length ? '<section class="card"><div class="cap">By category</div>' + cats.map((c) => '<div style="display:flex;flex-direction:column;gap:4px"><div class="row" style="font-size:14px"><span>' + esc(c) + '</span><b>' + money(byCat[c]) + '</b></div><div style="height:6px;border-radius:3px;background:#E8EBF2"><div style="height:100%;border-radius:3px;background:var(--blue);width:' + Math.round(byCat[c] / top * 100) + '%"></div></div></div>').join('') + '</section>' : '') +
     (done.length ? '<section class="card"><div class="cap">Sorted</div><div class="list">' + done.map(line).join('') + '</div></section>' : '') +
